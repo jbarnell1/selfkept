@@ -77,7 +77,7 @@ says only which article fits the question.
 
 The lab kinds (`lab_out_of_range`, `lab_trend`, `retest_due`, `expected_swing`,
 `draw_conditions_differ`) take their topic from the lead marker: a map of marker to article
-(`lab.ferritin` to Ferritin, `lab.hba1c` to Glycated hemoglobin, and so on), and for a marker not
+(`lab.ferritin` to Ferritin, `lab.hba1c` to Glycated hemoglobin, `lab.ggt` to Liver function tests, and so on; every marker in the catalogue has one), and for a marker not
 in the map a search for its display name whose result title must match it.
 
 Every article is opened before it is linked, so a title another edition lacks falls back to the

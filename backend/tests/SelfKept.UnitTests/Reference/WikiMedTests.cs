@@ -279,7 +279,7 @@ public class WikiMedLibraryTests
   }
 
   [Fact]
-  public async Task ForInsight_LabMarkerNotMapped_SearchesItsName()
+  public async Task ForInsight_LabArticleMissingFromTheBook_SearchesTheMarkerName()
   {
     _kiwix.Articles["Triglycerides"] = new KiwixArticle("Triglycerides", "Triglycerides", FakeKiwixClient.Page("Triglycerides", "Triglycerides are a kind of fat found in the blood."));
     _kiwix.Searches["Triglycerides"] = [new("Triglycerides", "Triglycerides")];
@@ -287,6 +287,14 @@ public class WikiMedLibraryTests
     var link = await Library().ForInsightAsync(InsightKinds.LabOutOfRange, ["lab.triglycerides", "lab.ldl"]);
 
     link!.Title.Should().Be("Triglycerides");
+  }
+
+  [Fact]
+  public void Markers_EveryCatalogueLabMarker_HasAnArticle()
+  {
+    var labs = SelfKept.Infrastructure.Data.MetricSeed.All.Where(m => m.Key.StartsWith("lab.", StringComparison.Ordinal)).Select(m => m.Key);
+
+    labs.Should().OnlyContain(k => WikiMedTopics.Markers.ContainsKey(k));
   }
 
   [Fact]
