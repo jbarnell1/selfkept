@@ -55,7 +55,9 @@ Nothing, unless you cause it:
   figures behind a sentence go to the address in `SELFKEPT_AI_BASE_URL`, so keep that on a
   machine of yours. With `SELFKEPT_AI_VISION` on, a photo a person picks in the assistant goes
   to that same address, is read once and is not stored anywhere (`docs/photo-design.md`). The evening reminder: a fixed text with no health values goes to the ntfy
-  address the person typed. Single sign-on: the server talks to your own provider. An assistant
+  address the person typed. WikiMed: the words of a health question go to the `kiwix-serve` at
+  `SELFKEPT_KIWIX_URL`, a server you run with the offline encyclopedia, and the phone opens the
+  article there; nothing goes to the internet (`docs/wikimed-design.md`). Single sign-on: the server talks to your own provider. An assistant
   that names itself with a metadata address: the server fetches that one public document.
 - **One thing not yet checked on Android.** Lab photos are read on the phone with Google's ML Kit
   and are not uploaded for recognition, but Google documents that the ML Kit SDK reports usage

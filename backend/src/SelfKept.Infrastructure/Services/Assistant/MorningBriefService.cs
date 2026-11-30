@@ -5,6 +5,7 @@ using SelfKept.Core.Interfaces;
 using SelfKept.Infrastructure.Security;
 using SelfKept.Infrastructure.Services.Collect;
 using SelfKept.Infrastructure.Services.Interpret;
+using SelfKept.Infrastructure.Services.Reference;
 
 namespace SelfKept.Infrastructure.Services.Assistant;
 
@@ -92,6 +93,7 @@ public sealed class MorningBriefService : IMorningBriefService
   private readonly IMetricCatalogue _catalogue;
   private readonly ModelRewording _rewording;
   private readonly IEncryptionService _encryption;
+  private readonly IWikiMed _wikimed;
   private readonly TimeProvider _clock;
 
   public MorningBriefService(
@@ -105,6 +107,7 @@ public sealed class MorningBriefService : IMorningBriefService
     IMetricCatalogue catalogue,
     ModelRewording rewording,
     IEncryptionService encryption,
+    IWikiMed wikimed,
     TimeProvider clock)
   {
     _repository = repository;
@@ -117,6 +120,7 @@ public sealed class MorningBriefService : IMorningBriefService
     _catalogue = catalogue;
     _rewording = rewording;
     _encryption = encryption;
+    _wikimed = wikimed;
     _clock = clock;
   }
 
@@ -129,7 +133,7 @@ public sealed class MorningBriefService : IMorningBriefService
     var today = DayBoundaries.LocalDay(now, zone);
     var yesterday = today.AddDays(-1);
 
-    var facts = await FactsAsync(person, today, yesterday, ct);
+    var (facts, top) = await FactsAsync(person, today, yesterday, ct);
     var items = MorningBriefComposer.Items(facts);
     var templated = MorningBriefComposer.Text(facts, items);
     var hash = TokenCrypto.Sha256Hex(JsonSerializer.Serialize(facts, Json));
@@ -137,7 +141,7 @@ public sealed class MorningBriefService : IMorningBriefService
     var cached = await _repository.GetOwnBriefAsync(personId, today, ct);
     if (cached != null && cached.FactsHash == hash && _encryption.TryDecrypt(cached.TextCipher) is { } text)
     {
-      return new MorningBriefDto(today, text, cached.Generated, items, cached.ComputedAt);
+      return new MorningBriefDto(today, text, cached.Generated, await WithLearnMoreAsync(items, top, ct), cached.ComputedAt);
     }
 
     var reworded = items.Count == 0
@@ -154,10 +158,18 @@ public sealed class MorningBriefService : IMorningBriefService
       Generated = reworded != null,
       ComputedAt = now,
     }, ct);
-    return new MorningBriefDto(today, final, reworded != null, items, now);
+    return new MorningBriefDto(today, final, reworded != null, await WithLearnMoreAsync(items, top, ct), now);
   }
 
-  private async Task<MorningFacts> FactsAsync(Person person, DateOnly today, DateOnly yesterday, CancellationToken ct)
+  /// <summary>The insight item carries the leading insight's WikiMed article; the text and its hash do not change.</summary>
+  private async Task<IReadOnlyList<MorningBriefItemDto>> WithLearnMoreAsync(IReadOnlyList<MorningBriefItemDto> items, Insight? top, CancellationToken ct)
+  {
+    if (top == null || !_wikimed.Enabled || items.All(i => i.Kind != "insight")) return items;
+    var link = await _wikimed.ForInsightAsync(top.Kind, top.Metrics, ct);
+    return link == null ? items : items.Select(i => i.Kind == "insight" ? i with { LearnMore = link } : i).ToList();
+  }
+
+  private async Task<(MorningFacts Facts, Insight? Top)> FactsAsync(Person person, DateOnly today, DateOnly yesterday, CancellationToken ct)
   {
     var rows = await _summaries.GetOwnRangeAsync(person.Id, [MetricKeys.SleepStage, .. StandoutKeys], today, today, ct);
     var baselines = (await _baselines.GetLatestOwnPerMetricAsync(person.Id, ct)).ToDictionary(b => b.MetricKey, StringComparer.Ordinal);
@@ -202,7 +214,7 @@ public sealed class MorningBriefService : IMorningBriefService
     var checkin = await _repository.GetOwnCheckinAsync(person.Id, yesterday, ct);
     var status = checkin == null ? null : CheckinMachine.Status(CheckinState.FromJson(checkin.State));
 
-    return new MorningFacts(person.DisplayName, sleep, sleepBand, standouts, known > 0 ? kept : null, known > 0 ? known : null,
-      top == null ? null : top.Generated ?? top.Templated, eveningTags, status);
+    return (new MorningFacts(person.DisplayName, sleep, sleepBand, standouts, known > 0 ? kept : null, known > 0 ? known : null,
+      top == null ? null : top.Generated ?? top.Templated, eveningTags, status), top);
   }
 }

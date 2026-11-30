@@ -1,6 +1,7 @@
 # Roadmap and handoff
 
-Status: v0.1.10 is the latest release. It adds photos read by the home model (see "Photos").
+Status: v0.1.11 adds WikiMed, the offline medical encyclopedia, to the assistant, insight cards
+and the morning brief (see "WikiMed"). v0.1.10 added photos read by the home model (see "Photos").
 With v0.1.8, v0.1.9 lets the home model be a thinking model on
 another machine of yours, behind a gateway (see "Home model settings"). v0.1.7 added the opt-in cloud lookup, a one-time ask for
 Health Connect kinds added since a phone was connected, and an evening check-in fix (see
@@ -53,6 +54,18 @@ Released in v0.1.7.
 
 Not yet checked: a real call to the provider (it needs the owner's own key), the Health Connect
 permission sheet on an upgraded phone, and the lookup on a phone.
+
+### WikiMed (v0.1.11)
+
+With a kiwix-serve of WikiMed on the owner's network (`SELFKEPT_KIWIX_URL`, `SELFKEPT_KIWIX_BOOK`,
+`SELFKEPT_KIWIX_PUBLIC_URL`), code picks the article for a chat health question and for an
+insight's topic (`docs/wikimed-design.md`). No migration.
+
+| Piece | State |
+| --- | --- |
+| Chat: the lead of the matching article as background for the model, the article as a link under the reply, nothing for red flags or questions about the person's own record | built, unit and integration tested with a fake kiwix-serve |
+| Insight cards and the brief's insight line: "Learn more" from a reviewed topic map, with a title-matched search for lab markers outside it | built and tested |
+| The app: "From WikiMed" and "Learn more" lines | built and widget tested |
 
 ### Photos (v0.1.10)
 

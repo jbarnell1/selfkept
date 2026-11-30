@@ -137,7 +137,8 @@ public sealed record AssistantTurn(
   GuardContext Guard,
   string Fallback,
   string Unavailable,
-  string UserText = "");
+  string UserText = "",
+  WikiMedMatch? Reference = null);
 
 /// <summary>One server-sent event: capture, delta, replace or done, with its JSON payload.</summary>
 public sealed record AssistantStreamEvent(string Event, object Data)

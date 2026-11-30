@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/insight.dart';
 import '../models/metric.dart';
 import '../theme/tokens.dart';
+import 'reference_link.dart';
 import 'surface_card.dart';
 
 /// One insight: a severity label and a left rule in its colour, the text at
@@ -100,6 +101,8 @@ class InsightCard extends StatelessWidget {
                 ],
               ),
             ],
+            if (insight.learnMore != null)
+              ReferenceLink(reference: insight.learnMore!, learnMore: true),
             if (onReact != null) ...[
               const SizedBox(height: Space.x3),
               Wrap(

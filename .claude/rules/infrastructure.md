@@ -46,7 +46,9 @@ laptop (Tailscale) ──┘                                                    
   and `Lookup__Model`, `SELFKEPT_AI_ENABLED`, `SELFKEPT_AI_BASE_URL`, `SELFKEPT_AI_MODEL`,
   `SELFKEPT_AI_REASONING_EFFORT`, `SELFKEPT_AI_INTERACTIVE_HEADER`,
   `SELFKEPT_AI_TIMEOUT_SECONDS`, `SELFKEPT_AI_VISION`, `SELFKEPT_AI_VISION_MODEL` and
-  `SELFKEPT_AI_VISION_TIMEOUT_SECONDS` to the matching `Ai__` keys; `SELFKEPT_PORT`, `SELFKEPT_BIND`, `SELFKEPT_VERSION`, `SELFKEPT_IMAGE` are compose-only.
+  `SELFKEPT_AI_VISION_TIMEOUT_SECONDS` to the matching `Ai__` keys; `SELFKEPT_KIWIX_URL`,
+  `SELFKEPT_KIWIX_BOOK`, `SELFKEPT_KIWIX_PUBLIC_URL` and `SELFKEPT_KIWIX_TIMEOUT_SECONDS` to
+  `Kiwix__BaseUrl`, `Kiwix__Book`, `Kiwix__PublicUrl` and `Kiwix__TimeoutSeconds`; `SELFKEPT_PORT`, `SELFKEPT_BIND`, `SELFKEPT_VERSION`, `SELFKEPT_IMAGE` are compose-only.
 - `selfhost/init-secrets.sh` writes one file per setting into the `secrets` volume:
   `db_password`, `ConnectionStrings__SelfKept`, `Jwt__Key`, `Encryption__Key`. The app reads the
   folder named by `SelfKept:SecretsDirectory`. Nothing in the repo is a secret.

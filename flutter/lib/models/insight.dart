@@ -1,4 +1,5 @@
 import '../utils/json_reader.dart';
+import 'reference.dart';
 
 /// How much attention a card asks for. Never red: notice is sage, watch is
 /// amber, clinician is terracotta.
@@ -76,6 +77,9 @@ class Insight {
   final DateTime? dismissedAt;
   final InsightReaction? reaction;
 
+  /// The WikiMed article on the card's topic, when the server has WikiMed.
+  final Reference? learnMore;
+
   const Insight({
     required this.id,
     required this.day,
@@ -89,6 +93,7 @@ class Insight {
     this.shownAt,
     this.dismissedAt,
     this.reaction,
+    this.learnMore,
   });
 
   bool get isDismissed => dismissedAt != null;
@@ -114,6 +119,7 @@ class Insight {
       shownAt: r.dateTime('shownAt'),
       dismissedAt: r.dateTime('dismissedAt'),
       reaction: InsightReaction.fromString(r.stringOrNull('reaction')),
+      learnMore: Reference.maybe(r.object('learnMore')),
     );
   }
 
@@ -135,6 +141,7 @@ class Insight {
     shownAt: shownAt,
     dismissedAt: clearDismissed ? null : (dismissedAt ?? this.dismissedAt),
     reaction: clearReaction ? null : (reaction ?? this.reaction),
+    learnMore: learnMore,
   );
 
   /// Body of POST /insights/{id}/reaction.

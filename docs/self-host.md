@@ -113,6 +113,9 @@ All optional, in `.env`:
 | `SELFKEPT_AI_VISION` | `false` | Photos in the assistant: the model reads a meal, a label, a device display or a lab report. Needs a model that takes images. See below. |
 | `SELFKEPT_AI_VISION_MODEL` | empty | A different model for photos, on the same host. Empty means `SELFKEPT_AI_MODEL`. |
 | `SELFKEPT_AI_VISION_TIMEOUT_SECONDS` | `90` | The longest one photo call may take. A cold model loads first. |
+| `SELFKEPT_KIWIX_URL`, `SELFKEPT_KIWIX_BOOK` | off | WikiMed from a `kiwix-serve` you run: links and short passages for health questions and insight cards. See below. |
+| `SELFKEPT_KIWIX_PUBLIC_URL` | empty | How phones reach that `kiwix-serve`, for the links. Empty shows article titles without links. |
+| `SELFKEPT_KIWIX_TIMEOUT_SECONDS` | `4` | The longest one WikiMed lookup may take before the reply goes on without it. |
 | `SELFKEPT_OURA_CLIENT_ID`, `SELFKEPT_OURA_CLIENT_SECRET` | empty | Turns on Oura. See below. |
 | `SELFKEPT_RETENTION_MONTHS` | empty (the admin's choice in the app, 12) | Months of heart rate kept reading by reading. See "How much disk it uses". |
 
@@ -162,6 +165,40 @@ take images (qwen3.5 does; a text-only model answers every photo with an error).
 `SELFKEPT_AI_VISION_MODEL` when photos should go to a different model on the same host. A photo
 goes from the phone to the server and from there to that model host, is read once and is never
 written to disk, the database or a log. Nothing from a photo is saved until the person confirms it.
+
+## WikiMed (optional)
+
+WikiMed is the medical part of Wikipedia as one offline file. Run
+[kiwix-serve](https://kiwix.org) with `mdwiki_en_all_maxi_*.zim` on your own network and the
+assistant uses it for health questions: the home model reads a short passage from the matching
+article as background, and the reply shows the article as a link ("From WikiMed: Ferritin").
+Insight cards and the morning brief get a "Learn more" link on topics WikiMed covers. Code picks
+the article; the model never searches, and the reply guard still checks every sentence
+(`docs/wikimed-design.md`). Nothing leaves your network.
+
+```
+SELFKEPT_KIWIX_URL=http://kiwix:8080
+SELFKEPT_KIWIX_BOOK=mdwiki_en_all_maxi_2025-11
+SELFKEPT_KIWIX_PUBLIC_URL=https://box.your-tailnet.ts.net:10112
+```
+
+The book is the ZIM file name without `.zim` (the last part of its `/content/` address in
+kiwix-serve, not the catalog name). The app container must reach `SELFKEPT_KIWIX_URL`: run
+kiwix-serve in a container on a Docker network and add that network to the `app` service with a
+`compose.override.yaml`:
+
+```yaml
+services:
+  app:
+    networks: [internal, web, kiwix]
+networks:
+  kiwix:
+    external: true
+    name: <the network kiwix-serve is on>
+```
+
+`SELFKEPT_KIWIX_PUBLIC_URL` is the address phones open, for example kiwix-serve published with
+`tailscale serve`. Without it the app shows the article title with no link.
 
 ## Oura (optional)
 

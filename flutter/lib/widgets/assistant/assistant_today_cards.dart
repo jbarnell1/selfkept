@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../models/assistant.dart';
 import '../../providers/assistant_today_provider.dart';
 import '../../theme/tokens.dart';
+import '../reference_link.dart';
 import '../surface_card.dart';
 import 'assistant_feature.dart';
 
@@ -109,7 +110,17 @@ class MorningBriefCard extends StatelessWidget {
                   ),
                   const SizedBox(width: Space.x3),
                   Expanded(
-                    child: Text(item.text, style: theme.textTheme.bodyMedium),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(item.text, style: theme.textTheme.bodyMedium),
+                        if (item.learnMore != null)
+                          ReferenceLink(
+                            reference: item.learnMore!,
+                            learnMore: true,
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ),
