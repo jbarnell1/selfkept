@@ -8,6 +8,7 @@ using SelfKept.Core.Exceptions;
 using SelfKept.Core.Interfaces;
 using SelfKept.Infrastructure.Services.Assistant.Lookup;
 using SelfKept.Infrastructure.Services.Collect;
+using SelfKept.Infrastructure.Services.Reference;
 
 namespace SelfKept.Infrastructure.Services.Assistant;
 
@@ -17,7 +18,10 @@ namespace SelfKept.Infrastructure.Services.Assistant;
 /// local model answers over the state brief. The reply streams sentence by sentence through the
 /// guard; a reply that fails at the end is replaced. With the model off or unreachable the reply
 /// is a template built from the brief, and the captures still happen. The done event carries the
-/// cloud lookup offer when the person has the lookup on (docs/lookup-design.md).
+/// cloud lookup offer when the person has the lookup on (docs/lookup-design.md). A health
+/// question that is not a red flag is looked up in WikiMed by code when the owner set it up: the
+/// model reads a short excerpt as background and the reply carries the article as a link
+/// (docs/wikimed-design.md).
 /// </summary>
 public sealed class AssistantService : IAssistantService
 {
@@ -59,6 +63,7 @@ public sealed class AssistantService : IAssistantService
   private readonly IAuditService _audit;
   private readonly ILookupService _lookup;
   private readonly ILookupRepository _lookups;
+  private readonly IWikiMed _wikimed;
   private readonly TimeProvider _clock;
   private readonly ILogger<AssistantService> _logger;
 
@@ -79,6 +84,7 @@ public sealed class AssistantService : IAssistantService
     IAuditService audit,
     ILookupService lookup,
     ILookupRepository lookups,
+    IWikiMed wikimed,
     TimeProvider clock,
     ILogger<AssistantService> logger)
   {
@@ -98,6 +104,7 @@ public sealed class AssistantService : IAssistantService
     _audit = audit;
     _lookup = lookup;
     _lookups = lookups;
+    _wikimed = wikimed;
     _clock = clock;
     _logger = logger;
   }
@@ -144,7 +151,7 @@ public sealed class AssistantService : IAssistantService
     var lookups = (await _lookups.ListOwnByIdsAsync(personId, lookupIds, ct)).ToDictionary(l => l.Id);
     var summary = Summary(conversation);
     return new ConversationDto(summary.Id, summary.Kind, summary.Title, summary.Day, summary.CreatedAt, summary.UpdatedAt,
-      messages.Select(m => ToDto(m, _encryption, LookupOf(m, lookups))).ToList());
+      messages.Select(m => ToDto(m, _encryption, LookupOf(m, lookups), _wikimed)).ToList());
   }
 
   public async Task<bool> DeleteAsync(Actor actor, Guid conversationId, CancellationToken ct = default)
@@ -236,6 +243,9 @@ public sealed class AssistantService : IAssistantService
         .Append('.');
     }
     if (photoKind != null) system.Append("\n\n").Append(PhotoSystemLine);
+    // Code looks the question up; the model only reads the excerpt. Typed words only, never a photo's description.
+    var reference = typed.Length > 0 ? await _wikimed.ForQuestionAsync(typed, ct) : null;
+    if (reference != null) system.Append("\n\n").Append(AssistantTemplates.WikiMedSystemLine(reference.Title, reference.Excerpt));
     var turns = new List<ChatTurn> { new(ChatTurn.System, system.ToString()) };
     foreach (var past in history)
     {
@@ -245,7 +255,7 @@ public sealed class AssistantService : IAssistantService
     }
     turns.Add(new ChatTurn(ChatTurn.User, message));
 
-    return new AssistantTurn(actor, conversationId, userMessage.Id, capture, null, turns, guard, refused, unavailable, words);
+    return new AssistantTurn(actor, conversationId, userMessage.Id, capture, null, turns, guard, refused, unavailable, words, reference);
   }
 
   /// <summary>The photo part of a message, checked: its kind and its trimmed description, or nulls when there is none.</summary>
@@ -404,7 +414,7 @@ public sealed class AssistantService : IAssistantService
       Role = MessageRoles.Assistant,
       ContentCipher = _encryption.Encrypt(text),
       Origin = origin,
-      Meta = new AssistantMeta(Reason: reason).ToJson(),
+      Meta = new AssistantMeta(Reason: reason, ReferenceCipher: turn.Reference == null ? null : WikiMedReference.Encode(turn.Reference, _encryption)).ToJson(),
       CreatedAt = now,
     };
     await _repository.AddOwnMessageAsync(reply, ct);
@@ -416,7 +426,8 @@ public sealed class AssistantService : IAssistantService
     }
     var redFlag = reason == AssistantMeta.RedFlagReason;
     var offer = await _lookup.OfferAsync(turn.Actor.PersonId, turn.UserText, origin, redFlag, ct);
-    return new AssistantStreamEvent(AssistantStreamEvent.Done, new DoneEventDto(turn.ConversationId, reply.Id, turn.UserMessageId, origin, text, redFlag, offer));
+    var link = turn.Reference == null ? null : _wikimed.Link(turn.Reference.Title, turn.Reference.Article);
+    return new AssistantStreamEvent(AssistantStreamEvent.Done, new DoneEventDto(turn.ConversationId, reply.Id, turn.UserMessageId, origin, text, redFlag, offer, link));
   }
 
   /// <summary>"Evening check-in, Nov 10": month first, as every other date in the app.</summary>
@@ -465,9 +476,10 @@ public sealed class AssistantService : IAssistantService
 
   /// <summary>
   /// A stored message as the API shows it. A cloud answer whose lookup is still kept carries the
-  /// lookup's sources and id; once the lookup is deleted it has neither.
+  /// lookup's sources and id; once the lookup is deleted it has neither. A reply given a WikiMed
+  /// article carries it, linked with today's Kiwix:PublicUrl (no link without one or without wikimed).
   /// </summary>
-  public static AssistantMessageDto ToDto(AssistantMessage m, IEncryptionService encryption, AssistantLookup? lookup = null)
+  public static AssistantMessageDto ToDto(AssistantMessage m, IEncryptionService encryption, AssistantLookup? lookup = null, IWikiMed? wikimed = null)
   {
     var meta = AssistantMeta.From(m.Meta);
     var cloud = m.Origin == MessageOrigins.Cloud && lookup != null;
@@ -481,6 +493,9 @@ public sealed class AssistantService : IAssistantService
       meta.Undone == true,
       meta.Reason == AssistantMeta.RedFlagReason,
       cloud ? LookupSources.Decode(lookup!.SourcesCipher, encryption) : [],
-      cloud ? lookup!.Id : null);
+      cloud ? lookup!.Id : null,
+      WikiMedReference.Decode(meta.ReferenceCipher, encryption) is { } r
+        ? wikimed?.Link(r.Title, r.Article) ?? new ReferenceDto(WikiMedLibrary.SourceName, r.Title, null)
+        : null);
   }
 }

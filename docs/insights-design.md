@@ -73,7 +73,8 @@ InsightDto = {
   id, day, kind, severity: "notice" | "watch" | "clinician",
   metrics: string[], evidence: object (the numbers the rule used, plus bandDistance),
   text (generated ?? templated), generated: bool,
-  shownAt?, dismissedAt?, reaction?: "helpful" | "knew" | "wrong"
+  shownAt?, dismissedAt?, reaction?: "helpful" | "knew" | "wrong",
+  learnMore: { source: "WikiMed", title, url | null } | null   // docs/wikimed-design.md
 }
 band = "below" | "inside" | "above"   (against p25_28 to p75_28 of the latest baseline; null until n28 >= 14)
 ```

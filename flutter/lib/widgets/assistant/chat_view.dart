@@ -8,6 +8,7 @@ import '../../providers/assistant_chat_session.dart';
 import '../../providers/journal_provider.dart';
 import '../../theme/tokens.dart';
 import '../day_log.dart' show journalKindIcon;
+import '../reference_link.dart';
 import '../status_views.dart';
 import 'lookup_widgets.dart';
 import 'photo_cards.dart';
@@ -240,6 +241,8 @@ class MessageBubble<T extends ChatSession> extends StatelessWidget {
               ),
             ),
             if (item.state == ChatItemState.dropped) _Dropped<T>(item: item),
+            if (item.reference != null && item.state == ChatItemState.done)
+              ReferenceLink(reference: item.reference!),
             if (item.lookupOffered) LookupOfferLine<T>(item: item),
           ],
         ),

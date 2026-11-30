@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models/assistant.dart';
 import '../models/journal.dart';
 import '../models/photo.dart';
+import '../models/reference.dart';
 import '../services/assistant_service.dart';
 import '../utils/api_error.dart';
 import '../utils/safe_notifier.dart';
@@ -104,6 +105,9 @@ class ChatItem {
   /// draft.
   String? provider;
 
+  /// For a reply: the WikiMed article the server chose for the question.
+  Reference? reference;
+
   /// A photo card instead of a bubble.
   PhotoRead? photo;
 
@@ -127,6 +131,7 @@ class ChatItem {
     this.sources = const [],
     this.lookupId,
     this.provider,
+    this.reference,
     this.photo,
     this.sentPhoto,
   }) : captures = captures ?? [];
@@ -162,6 +167,7 @@ class ChatItem {
     safety: m.role == MessageRole.assistant && m.redFlag,
     sources: [...m.sources],
     lookupId: m.lookupId,
+    reference: m.reference,
   );
 }
 

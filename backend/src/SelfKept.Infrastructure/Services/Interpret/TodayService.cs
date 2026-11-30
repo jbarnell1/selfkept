@@ -3,6 +3,7 @@ using SelfKept.Core.DTOs;
 using SelfKept.Core.Entities;
 using SelfKept.Core.Interfaces;
 using SelfKept.Infrastructure.Services.Collect;
+using SelfKept.Infrastructure.Services.Reference;
 
 namespace SelfKept.Infrastructure.Services.Interpret;
 
@@ -29,6 +30,7 @@ public sealed class TodayService : ITodayService
   private readonly ITodayCacheRepository _cache;
   private readonly IInsightPhraser _phraser;
   private readonly IEncryptionService _encryption;
+  private readonly IWikiMed _wikimed;
   private readonly TimeProvider _clock;
 
   public TodayService(
@@ -40,6 +42,7 @@ public sealed class TodayService : ITodayService
     ITodayCacheRepository cache,
     IInsightPhraser phraser,
     IEncryptionService encryption,
+    IWikiMed wikimed,
     TimeProvider clock)
   {
     _persons = persons;
@@ -50,6 +53,7 @@ public sealed class TodayService : ITodayService
     _cache = cache;
     _phraser = phraser;
     _encryption = encryption;
+    _wikimed = wikimed;
     _clock = clock;
   }
 
@@ -121,7 +125,7 @@ public sealed class TodayService : ITodayService
       generated,
       sleepMinutes,
       readiness,
-      cards.Select(c => c.ToDto()).ToList(),
+      await _wikimed.WithLearnMoreAsync(cards.Select(c => c.ToDto()).ToList(), ct),
       lastCheckin == null ? null : lastCheckin.ToDto(lastCheckin.NoteCipher == null ? null : _encryption.TryDecrypt(CollectMapping.FromCipherBytes(lastCheckin.NoteCipher))),
       learning);
   }

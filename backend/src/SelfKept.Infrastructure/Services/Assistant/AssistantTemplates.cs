@@ -22,6 +22,17 @@ public static class AssistantTemplates
     "Keep replies short: two to five sentences, no headings, no lists, no em dashes. " +
     "When the app has saved something to the day log it shows that already, so only mention it briefly.";
 
+  /// <summary>
+  /// Added to the system prompt when code found a WikiMed article for the person's question
+  /// (docs/wikimed-design.md). The excerpt is background only: the guard still allows numbers,
+  /// doses and remedies only from the brief and the person's own words.
+  /// </summary>
+  public static string WikiMedSystemLine(string title, string excerpt) =>
+    $"Reference from WikiMed, an offline medical encyclopedia, article \"{title}\". It is general background, not about this person and not part of their record. " +
+    "You may use it to explain the topic in plain words, in a sentence or two, alongside what the brief says. " +
+    "Do not repeat any number, dose, medicine, supplement or treatment from it, and do not say the person has any condition it describes. " +
+    "The app shows a link to the article under your reply, so do not add a link or a citation.\n" + excerpt;
+
   public const string LinePrompt =
     "Reword the line below in a warm, plain voice, as one or two short sentences. Keep its meaning. " +
     "Do not add numbers, promises, advice, causes or medical claims, and no question. No em dashes. Output only the reworded line.";
