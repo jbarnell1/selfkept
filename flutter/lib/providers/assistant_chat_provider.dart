@@ -144,6 +144,7 @@ class AssistantChatProvider extends ChatSession {
                   ..state = ChatItemState.done
                   ..safety = event.redFlag
                   ..lookupOffered = event.lookupOffered && !event.redFlag
+                  ..reference = event.redFlag ? null : event.reference
                   ..questionMessageId = event.userMessageId;
                 user.messageId ??= event.userMessageId;
             }

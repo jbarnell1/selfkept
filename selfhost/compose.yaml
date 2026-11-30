@@ -131,6 +131,14 @@ services:
       Lookup__Enabled: ${SELFKEPT_LOOKUP_ENABLED:-false}
       Lookup__ApiKey: ${SELFKEPT_LOOKUP_API_KEY:-}
       Lookup__Model: ${SELFKEPT_LOOKUP_MODEL:-}
+      # WikiMed, the offline medical encyclopedia, from a kiwix-serve you run (docs/wikimed-design.md).
+      # Off by default. The book is the ZIM file name without .zim. The app container must reach the
+      # URL, so put kiwix-serve on a network the app joins. The public URL is how phones open
+      # an article; empty shows titles without links.
+      Kiwix__BaseUrl: ${SELFKEPT_KIWIX_URL:-}
+      Kiwix__Book: ${SELFKEPT_KIWIX_BOOK:-}
+      Kiwix__PublicUrl: ${SELFKEPT_KIWIX_PUBLIC_URL:-}
+      Kiwix__TimeoutSeconds: ${SELFKEPT_KIWIX_TIMEOUT_SECONDS:-4}
       # Oura: an API application's id and secret from cloud.ouraring.com. Empty keeps Oura off.
       # The secret can live in the secrets volume as a file named Oura__ClientSecret instead.
       Oura__ClientId: ${SELFKEPT_OURA_CLIENT_ID:-}

@@ -4,6 +4,7 @@ using SelfKept.Core.Exceptions;
 using SelfKept.Core.Formatting;
 using SelfKept.Core.Interfaces;
 using SelfKept.Infrastructure.Services.Collect;
+using SelfKept.Infrastructure.Services.Reference;
 
 namespace SelfKept.Infrastructure.Services.Interpret;
 
@@ -18,10 +19,12 @@ public sealed class InsightService : IInsightService
   private readonly IHouseholdRepository _households;
   private readonly IInterpretRunner _runner;
   private readonly IAuditService _audit;
+  private readonly IWikiMed _wikimed;
   private readonly TimeProvider _clock;
 
-  public InsightService(IInsightRepository insights, IPersonRepository persons, IHouseholdRepository households, IInterpretRunner runner, IAuditService audit, TimeProvider clock)
+  public InsightService(IInsightRepository insights, IPersonRepository persons, IHouseholdRepository households, IInterpretRunner runner, IAuditService audit, IWikiMed wikimed, TimeProvider clock)
   {
+    _wikimed = wikimed;
     _insights = insights;
     _persons = persons;
     _households = households;
@@ -41,7 +44,7 @@ public sealed class InsightService : IInsightService
     if (end.DayNumber - start.DayNumber >= MaxDays) throw new DomainValidationException($"An insights range covers at most {MaxDays} days.");
 
     var rows = await _insights.ListAsync(viewerPersonId, targetPersonId, start, end, includeDismissed, ct);
-    return rows?.Select(i => i.ToDto()).ToList();
+    return rows == null ? null : await _wikimed.WithLearnMoreAsync(rows.Select(i => i.ToDto()).ToList(), ct);
   }
 
   public async Task<InsightDto?> ReactAsync(Guid userId, Guid personId, Guid? householdId, Guid insightId, string reaction, RequestInfo info, CancellationToken ct = default)
@@ -57,7 +60,7 @@ public sealed class InsightService : IInsightService
     await _audit.RecordAsync(new AuditEvent(
       AuditActions.InsightReaction, userId, householdId, "insight", insight.Id.ToString(),
       new { kind = insight.Kind, reaction = value }, info.IpAddress), ct);
-    return insight.ToDto();
+    return (await _wikimed.WithLearnMoreAsync([insight.ToDto()], ct))[0];
   }
 
   public async Task<InsightDto?> DismissAsync(Guid userId, Guid personId, Guid? householdId, Guid insightId, RequestInfo info, CancellationToken ct = default)
@@ -72,7 +75,7 @@ public sealed class InsightService : IInsightService
         AuditActions.InsightDismissed, userId, householdId, "insight", insight.Id.ToString(),
         new { kind = insight.Kind }, info.IpAddress), ct);
     }
-    return insight.ToDto();
+    return (await _wikimed.WithLearnMoreAsync([insight.ToDto()], ct))[0];
   }
 
   public async Task<RecomputeResultDto?> RecomputeAsync(Guid userId, Guid callerPersonId, Guid? householdId, bool isAdmin, RecomputeRequest request, RequestInfo info, CancellationToken ct = default)

@@ -23,7 +23,9 @@ public sealed record CaptureRefDto(string Type, Guid Id, string? Kind, IReadOnly
 
 /// <summary>
 /// One turn. Sources is empty unless the origin is cloud; LookupId is null unless the origin is
-/// cloud and the lookup that produced it has not been deleted (docs/lookup-design.md).
+/// cloud and the lookup that produced it has not been deleted (docs/lookup-design.md). Reference
+/// is the WikiMed article code chose for a reply to a health question, or null
+/// (docs/wikimed-design.md).
 /// </summary>
 public sealed record AssistantMessageDto(
   Guid Id,
@@ -35,7 +37,8 @@ public sealed record AssistantMessageDto(
   bool CapturesUndone,
   bool RedFlag,
   IReadOnlyList<LookupSourceDto> Sources,
-  Guid? LookupId);
+  Guid? LookupId,
+  ReferenceDto? Reference = null);
 
 public sealed record ConversationDto(
   Guid Id,
@@ -73,9 +76,10 @@ public sealed record ReplaceEventDto(string Text, string Reason);
 /// <summary>
 /// SSE event "done": the stored reply. Origin is model, template or guard. RedFlag is true when
 /// code answered a red flag, so the client shows the reply prominently and in full. Lookup is the
-/// cloud lookup offer under the reply, or null when there is none.
+/// cloud lookup offer under the reply, or null when there is none. Reference is the WikiMed article
+/// code chose for the question, shown under the reply as "From WikiMed: title", or null.
 /// </summary>
-public sealed record DoneEventDto(Guid ConversationId, Guid MessageId, Guid UserMessageId, string Origin, string Text, bool RedFlag = false, LookupOfferDto? Lookup = null);
+public sealed record DoneEventDto(Guid ConversationId, Guid MessageId, Guid UserMessageId, string Origin, string Text, bool RedFlag = false, LookupOfferDto? Lookup = null, ReferenceDto? Reference = null);
 
 public sealed record UndoResultDto(Guid MessageId, int RemovedEntries, int RemovedMemories, int RemovedCheckins);
 
@@ -109,7 +113,8 @@ public sealed record CheckinTodayDto(
   IReadOnlyList<string> Done,
   IReadOnlyList<string> Skipped);
 
-public sealed record MorningBriefItemDto(string Kind, string Text);
+/// <summary>One brief item. LearnMore is the WikiMed article for an insight item, or null (docs/wikimed-design.md).</summary>
+public sealed record MorningBriefItemDto(string Kind, string Text, ReferenceDto? LearnMore = null);
 
 public sealed record MorningBriefDto(
   DateOnly Day,

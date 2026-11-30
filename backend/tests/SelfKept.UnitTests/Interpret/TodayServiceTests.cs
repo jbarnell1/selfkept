@@ -58,7 +58,7 @@ public class TodayServiceTests : IAsyncLifetime
   private TodayCacheRepository Cache => new(_context);
 
   private TodayService Service => new(
-    new PersonRepository(_context), Baselines, Summaries, Insights, Checkins, Cache, _phraser, new PlainEncryption(), _clock);
+    new PersonRepository(_context), Baselines, Summaries, Insights, Checkins, Cache, _phraser, new PlainEncryption(), new SelfKept.UnitTests.Reference.OffWikiMed(), _clock);
 
   public async Task InitializeAsync()
   {

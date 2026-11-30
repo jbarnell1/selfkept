@@ -14,13 +14,16 @@ What it does:
 - A reviewed playbook of suggestions, chosen by code.
 - An evening reminder through the person's own ntfy server.
 - A model check an admin runs to see whether their local model is good enough.
+- With WikiMed set up, a health question gets a short passage from the matching article as
+  background and a link under the reply; code picks the article (`docs/wikimed-design.md`).
 - Reads a photo the person takes or picks (a meal, a nutrition label, a medicine label, a device
   display, a lab report) with the home model and fills a form the person checks before anything is
   saved, when the owner turned photos on (`docs/photo-design.md`).
 
 What it never does:
 
-- Calls a cloud model, or any host except the configured model URL and the person's ntfy URL.
+- Calls a cloud model, or any host except the configured model URL, the person's ntfy URL and
+  the owner's own `kiwix-serve` for WikiMed (`docs/wikimed-design.md`).
   The one exception is the opt-in cloud lookup, which sends only text the person read and
   confirmed, when they press send (`docs/lookup-design.md`).
 - Estimates calories or macros, or stores amounts of food, in chat. The one place food numbers
@@ -97,7 +100,7 @@ Indexes: `(person_id, updated_at DESC)`, and a unique `(person_id, day) WHERE ki
 | role | `user` or `assistant` |
 | content_cipher | text, encrypted |
 | origin | `model`, `template`, `guard`, `code` or `cloud` (widened by 0021_lookup) |
-| meta | jsonb: `captures` (type, id, kind, tags), `undone`, `topic`, `reason` |
+| meta | jsonb: `captures` (type, id, kind, tags), `undone`, `topic`, `reason`, and `referenceCipher` (the WikiMed article, encrypted) |
 | created_at | |
 
 Origins:
@@ -661,6 +664,9 @@ data: {
   "origin": "model" | "template" | "guard",
   "text": string,                    // the final reply, the same as what is stored
   "redFlag": bool,                   // true when code answered a red flag
+  "reference"?: {                    // the WikiMed article for the question, or null (docs/wikimed-design.md)
+    "source": "WikiMed", "title": string, "url": string | null
+  },
   "lookup"?: {                       // the cloud lookup offer, or null (docs/lookup-design.md)
     "offered": true,
     "reason": "question" | "refused" | "model_off"

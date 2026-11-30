@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SelfKept.Core.Interfaces;
 using SelfKept.Infrastructure.Repositories;
 using SelfKept.Infrastructure.Services.Assistant.Lookup;
+using SelfKept.Infrastructure.Services.Reference;
 
 namespace SelfKept.Infrastructure.Services.Assistant;
 
@@ -11,7 +12,9 @@ public static class AssistantRegistration
   /// The in-app assistant. Its outbound calls are the local model (the existing "ai" client), the
   /// person's own ntfy topic (the "ntfy" client below, which follows no redirects) and, only when
   /// the owner set Lookup:Enabled and a key and the person sends one, the cloud lookup (the
-  /// "lookup" client, to the provider's API alone; docs/lookup-design.md).
+  /// "lookup" client, to the provider's API alone; docs/lookup-design.md). WikiMed is read from
+  /// the owner's own kiwix-serve at Kiwix:BaseUrl, only when it and Kiwix:Book are set (the
+  /// "kiwix" client, which follows no redirects by itself; docs/wikimed-design.md).
   /// </summary>
   public static IServiceCollection AddAssistant(this IServiceCollection services)
   {
@@ -41,6 +44,12 @@ public static class AssistantRegistration
       .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
     services.AddSingleton<ICloudLookupClient, AnthropicLookupClient>();
     services.AddScoped<ILookupService, LookupService>();
+
+    services.AddOptions<KiwixOptions>().BindConfiguration(KiwixOptions.SectionName);
+    services.AddHttpClient(KiwixClient.HttpClientName)
+      .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+    services.AddSingleton<IKiwixClient, KiwixClient>();
+    services.AddSingleton<IWikiMed, WikiMedLibrary>();
     return services;
   }
 }

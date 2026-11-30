@@ -61,6 +61,9 @@ record across devices and people that stays at home.
   scale or cuff display or a lab report. The model you run reads the photo once, you check what
   it found and save it, and the photo is not kept. A meal's calories and macros are a rough
   guess and say so.
+- **WikiMed, offline.** With a kiwix-serve of the offline medical encyclopedia on your network,
+  a health question in the assistant gets the matching article as a link and a short passage for
+  the model, and insight cards get a "Learn more" link. Code picks the article.
 - **Private assistants.** An in-app assistant worded by a model you run (Ollama or any
   OpenAI-compatible server; templates when there is none), and an MCP endpoint at `/mcp` with
   OAuth 2.1 and per-person consent so Open WebUI can answer questions about your data. Every
@@ -119,6 +122,7 @@ Every outbound connection the server can make, all off until you set them up:
 | Oura | The admin enters an Oura API application and a person connects their ring | `cloud.ouraring.com` (sign-in), `api.ouraring.com` | Sign-in and requests for that person's Oura data. Data comes in; no health data is sent out. |
 | Home model | You set `SELFKEPT_AI_ENABLED` and a base URL | The address you set, meant to be Ollama on your own hardware | The figures behind an insight or an assistant reply, to be worded. With `SELFKEPT_AI_VISION` on, also a photo a person picks in the assistant, read once and not kept. It goes wherever that URL points, so keep it on a machine of yours. |
 | Cloud lookup | You set `SELFKEPT_LOOKUP_ENABLED` and your own key, and then each person turns it on for themselves | `api.anthropic.com` | One question at a time, exactly the text the person read on screen and sent with a button. By default names, contact details, dates and exact numbers are taken out; the person can choose to add an "About me" summary. |
+| WikiMed | You set `SELFKEPT_KIWIX_URL` and `SELFKEPT_KIWIX_BOOK` | The kiwix-serve you run, meant to be on your own network | The words of a health question, to find the matching article. Nothing goes to the internet. |
 | Evening reminder | A person enters their own ntfy topic | The ntfy address they typed | A fixed reminder text. No health values. |
 | Single sign-on | You set an OpenID Connect provider | Your provider | The usual sign-in exchange. |
 | Assistant sign-in | An MCP client names itself with a metadata URL | That public `https` URL | One request for the client's name and redirect address. No health data. |

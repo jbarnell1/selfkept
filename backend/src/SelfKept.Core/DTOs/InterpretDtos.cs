@@ -19,7 +19,9 @@ public sealed record InsightDto(
   DateTime? DismissedAt,
   string? Reaction,
   /// <summary>Display names for <see cref="Metrics"/>, same order, for chips a person reads.</summary>
-  IReadOnlyList<string> MetricNames);
+  IReadOnlyList<string> MetricNames,
+  /// <summary>The WikiMed article code chose for the card's topic, or null (docs/wikimed-design.md).</summary>
+  ReferenceDto? LearnMore = null);
 
 /// <summary>Where last night's value sits against the person's 28-day band: below, inside or above. Null without enough data.</summary>
 public sealed record ReadinessDto(string? Hrv, string? RestingHr, string? Sleep, ReadinessGapsDto? Gaps = null);

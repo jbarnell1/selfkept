@@ -1,6 +1,7 @@
 import '../utils/json_reader.dart';
 import 'connect.dart';
 import 'journal.dart';
+import 'reference.dart';
 
 // The in-app assistant (docs/assistant-design.md). Everything here is the
 // caller's own; nothing is shared with the household.
@@ -274,6 +275,9 @@ class AssistantMessage {
   /// and for every other message.
   final String? lookupId;
 
+  /// The WikiMed article the server chose for a reply to a health question.
+  final Reference? reference;
+
   const AssistantMessage({
     required this.id,
     required this.role,
@@ -285,6 +289,7 @@ class AssistantMessage {
     this.redFlag = false,
     this.sources = const [],
     this.lookupId,
+    this.reference,
   });
 
   factory AssistantMessage.fromJson(Map<String, dynamic> json) {
@@ -300,6 +305,7 @@ class AssistantMessage {
       redFlag: r.boolean('redFlag'),
       sources: [for (final s in r.objects('sources')) LookupSource.fromJson(s)],
       lookupId: r.stringOrNull('lookupId'),
+      reference: Reference.maybe(r.object('reference')),
     );
   }
 }
@@ -402,6 +408,9 @@ class DoneEvent extends AssistantStreamEvent {
   /// without the lookup.
   final LookupOffer? lookup;
 
+  /// The WikiMed article for the question, shown under the reply.
+  final Reference? reference;
+
   const DoneEvent({
     required this.conversationId,
     required this.messageId,
@@ -410,6 +419,7 @@ class DoneEvent extends AssistantStreamEvent {
     required this.text,
     this.redFlag = false,
     this.lookup,
+    this.reference,
   });
 
   bool get lookupOffered => lookup?.offered ?? false;
@@ -427,6 +437,7 @@ class DoneEvent extends AssistantStreamEvent {
         final o? => LookupOffer.fromJson(o),
         null => null,
       },
+      reference: Reference.maybe(r.object('reference')),
     );
   }
 }
@@ -633,11 +644,18 @@ class BriefItem {
   final String kind;
   final String text;
 
-  const BriefItem({required this.kind, required this.text});
+  /// For the insight item: the WikiMed article on its topic.
+  final Reference? learnMore;
+
+  const BriefItem({required this.kind, required this.text, this.learnMore});
 
   factory BriefItem.fromJson(Map<String, dynamic> json) {
     final r = JsonReader(json);
-    return BriefItem(kind: r.string('kind'), text: r.string('text'));
+    return BriefItem(
+      kind: r.string('kind'),
+      text: r.string('text'),
+      learnMore: Reference.maybe(r.object('learnMore')),
+    );
   }
 }
 
