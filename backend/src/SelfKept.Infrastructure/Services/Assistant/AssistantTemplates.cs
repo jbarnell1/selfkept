@@ -1,3 +1,4 @@
+using SelfKept.Core.DTOs;
 using SelfKept.Core.Entities;
 using SelfKept.Core.Interfaces;
 
@@ -27,11 +28,29 @@ public static class AssistantTemplates
   /// (docs/wikimed-design.md). The excerpt is background only: the guard still allows numbers,
   /// doses and remedies only from the brief and the person's own words.
   /// </summary>
-  public static string WikiMedSystemLine(string title, string excerpt) =>
-    $"Reference from WikiMed, an offline medical encyclopedia, article \"{title}\". It is general background, not about this person and not part of their record. " +
-    "You may use it to explain the topic in plain words, in a sentence or two, alongside what the brief says. " +
-    "Do not repeat any number, dose, medicine, supplement or treatment from it, and do not say the person has any condition it describes. " +
-    "The app shows a link to the article under your reply, so do not add a link or a citation.\n" + excerpt;
+  public static string WikiMedSystemLine(string title, string excerpt, bool more = false) =>
+    $"Reference text on \"{title}\" from an offline medical encyclopedia. It is general background, not about this person and not part of their record. " +
+    (more
+      ? "The person asked to hear more about this topic. Give the key points of the reference text that your earlier replies did not cover, in your own plain words, in three to five sentences, as facts about the topic. Do not talk about the conversation itself. "
+      : "Answer the question with the key points of the reference text in your own plain words, in two to four sentences. Only when the brief has a reading on this same topic, add one sentence with it; otherwise say nothing about the record, the date or their settings. ") +
+    "Keep the two apart: the reference says what is true in general; only the brief says what is in this person's record, so never say their record measures, tracks or shows something the brief does not. Skip technical terms a reader would not know. " +
+    "Do not mention the reference, an article, an encyclopedia, a link, or that more information exists: the app adds the source under your reply itself. " +
+    "Do not repeat any number, dose, medicine, supplement or treatment from the reference, and do not say the person has any condition it describes. Do not end with a question.\n" +
+    "Reference text:\n" + excerpt;
+
+  /// <summary>The block code adds under a reply that was given a WikiMed article: the title, and the address when there is one.</summary>
+  public static string Citation(ReferenceDto reference) =>
+    CitationLead + reference.Source + ": " + reference.Title + (string.IsNullOrEmpty(reference.Url) ? string.Empty : "\n" + reference.Url);
+
+  /// <summary>What every citation block starts with, so clients that draw the source themselves can take it off the text.</summary>
+  public const string CitationLead = "\n\nFrom ";
+
+  /// <summary>A stored reply without the citation block code added, for the model's history.</summary>
+  public static string WithoutCitation(string text)
+  {
+    var at = text.LastIndexOf(CitationLead + "WikiMed: ", StringComparison.Ordinal);
+    return at < 0 ? text : text[..at];
+  }
 
   public const string LinePrompt =
     "Reword the line below in a warm, plain voice, as one or two short sentences. Keep its meaning. " +

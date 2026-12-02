@@ -18,6 +18,12 @@ public interface IWikiMed
   /// <summary>The article a health question is about, with a short lead excerpt, or null.</summary>
   Task<WikiMedMatch?> ForQuestionAsync(string question, CancellationToken ct = default);
 
+  /// <summary>
+  /// A known article by name, for a follow-up on the last reply's topic. With more, the excerpt is
+  /// the longer lead. Null when it is off, the article is gone or the library cannot be reached.
+  /// </summary>
+  Task<WikiMedMatch?> ForArticleAsync(string article, bool more = false, CancellationToken ct = default);
+
   /// <summary>The "Learn more" article for an insight's kind and metrics, or null.</summary>
   Task<ReferenceDto?> ForInsightAsync(string kind, IReadOnlyList<string> metrics, CancellationToken ct = default);
 

@@ -72,6 +72,13 @@ public static partial class WikiMedQuestion
     !string.IsNullOrWhiteSpace(text) && QuestionHeuristic.IsQuestion(text) && !IsAboutOwnRecord(text);
 
   /// <summary>
+  /// A short reply that asks to go on with the last topic rather than start a new one: "yes",
+  /// "yes please", "sure", "tell me more", "go on", "more about that".
+  /// </summary>
+  public static bool IsFollowUp(string? text) =>
+    !string.IsNullOrWhiteSpace(text) && FollowUp().IsMatch(text.Trim());
+
+  /// <summary>
   /// Article titles to try, best first: aliases found in the text, then each run of content
   /// words, longest first, with a plural also tried as its singular.
   /// </summary>
@@ -150,6 +157,9 @@ public static partial class WikiMedQuestion
     var single = last.EndsWith("ies", StringComparison.Ordinal) ? last[..^3] + "y" : last[..^1];
     return (space < 0 ? string.Empty : phrase[..(space + 1)]) + single;
   }
+
+  [GeneratedRegex(@"^(?:(?:oh\s+)?(?:yes|yeah|yep|yup|sure|ok|okay|please|go\s+on|go\s+ahead|continue|keep\s+going|more|tell\s+me\s+more|more\s+(?:about|on)\s+(?:that|it|this)|what\s+else|and)(?:[\s,]+(?:please|thanks|thank\s+you|tell\s+me\s+more|go\s+on|more))*)[\s.!?]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+  private static partial Regex FollowUp();
 
   [GeneratedRegex(@"[\p{L}\p{N}][\p{L}\p{N}'’-]*")]
   private static partial Regex Word();
