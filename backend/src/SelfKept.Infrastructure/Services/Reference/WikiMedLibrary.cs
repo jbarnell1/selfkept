@@ -21,7 +21,7 @@ public sealed class WikiMedLibrary : IWikiMed
   public static readonly TimeSpan CacheFor = TimeSpan.FromHours(6);
   public static readonly TimeSpan PauseAfterFailure = TimeSpan.FromMinutes(1);
 
-  private sealed record Found(string Title, string Article, string Excerpt);
+  private sealed record Found(string Title, string Article, string Excerpt, string More);
 
   private readonly IKiwixClient _client;
   private readonly IOptionsMonitor<KiwixOptions> _options;
@@ -56,6 +56,14 @@ public sealed class WikiMedLibrary : IWikiMed
       return pattern.Length == 0 ? null : await SearchAsync(pattern, hit => WikiMedQuestion.TitleInText(hit.Title, question), token);
     }, ct);
     return found == null || found.Excerpt.Length == 0 ? null : new WikiMedMatch(found.Title, found.Article, found.Excerpt);
+  }
+
+  public async Task<WikiMedMatch?> ForArticleAsync(string article, bool more = false, CancellationToken ct = default)
+  {
+    if (!Enabled || string.IsNullOrWhiteSpace(article)) return null;
+    var found = await WithDeadlineAsync(token => ArticleAsync(article, token), ct);
+    if (found == null || found.Excerpt.Length == 0) return null;
+    return new WikiMedMatch(found.Title, found.Article, more && found.More.Length > 0 ? found.More : found.Excerpt);
   }
 
   public async Task<ReferenceDto?> ForInsightAsync(string kind, IReadOnlyList<string> metrics, CancellationToken ct = default)
@@ -104,7 +112,7 @@ public sealed class WikiMedLibrary : IWikiMed
     var key = title.Trim().Replace(' ', '_');
     if (TryCached(_articles, key, out var cached)) return cached;
     var page = await _client.GetArticleAsync(key, ct);
-    var found = page == null ? null : new Found(page.Title, page.Article, WikiMedLead.Excerpt(page.Html));
+    var found = page == null ? null : new Found(page.Title, page.Article, WikiMedLead.Excerpt(page.Html), WikiMedLead.Excerpt(page.Html, WikiMedLead.MoreMaxChars, leadOnly: false));
     Remember(_articles, key, found);
     return found;
   }
