@@ -244,16 +244,29 @@ public sealed class AssistantService : IAssistantService
     }
     if (photoKind != null) system.Append("\n\n").Append(PhotoSystemLine);
     // Code looks the question up; the model only reads the excerpt. Typed words only, never a photo's description.
-    var reference = typed.Length > 0 ? await _wikimed.ForQuestionAsync(typed, ct) : null;
-    if (reference != null) system.Append("\n\n").Append(AssistantTemplates.WikiMedSystemLine(reference.Title, reference.Excerpt));
+    // A short follow-up ("yes please", "tell me more") stays on the article of the reply before it.
+    var more = false;
+    WikiMedMatch? reference = null;
+    if (typed.Length > 0 && WikiMedQuestion.IsFollowUp(typed)
+      && history.LastOrDefault(m => m.Role == MessageRoles.Assistant) is { } previous
+      && WikiMedReference.Decode(AssistantMeta.From(previous.Meta).ReferenceCipher, _encryption) is { } earlier)
+    {
+      reference = await _wikimed.ForArticleAsync(earlier.Article, more: true, ct);
+      more = reference != null;
+    }
+    reference ??= typed.Length > 0 ? await _wikimed.ForQuestionAsync(typed, ct) : null;
+    if (reference != null) system.Append("\n\n").Append(AssistantTemplates.WikiMedSystemLine(reference.Title, reference.Excerpt, more));
     var turns = new List<ChatTurn> { new(ChatTurn.System, system.ToString()) };
     foreach (var past in history)
     {
       var content = _encryption.TryDecrypt(past.ContentCipher);
       if (string.IsNullOrEmpty(content)) continue;
+      // The citation is code's, not the model's: the model never sees an address to copy.
+      if (past.Role == MessageRoles.Assistant) content = AssistantTemplates.WithoutCitation(content);
       turns.Add(new ChatTurn(past.Role == MessageRoles.Assistant ? ChatTurn.Assistant : ChatTurn.User, content));
     }
-    turns.Add(new ChatTurn(ChatTurn.User, message));
+    // "Yes please" alone gives a small model nothing to answer; the stored message stays as typed.
+    turns.Add(new ChatTurn(ChatTurn.User, more ? $"Tell me more about {reference!.Title}." : message));
 
     return new AssistantTurn(actor, conversationId, userMessage.Id, capture, null, turns, guard, refused, unavailable, words, reference);
   }
@@ -277,10 +290,13 @@ public sealed class AssistantService : IAssistantService
       yield return await FinishAsync(turn, turn.FixedReply, MessageOrigins.Guard, AssistantMeta.RedFlagReason, ct);
       yield break;
     }
+    // The source goes under every reply that was given an article, worded by code after the guard,
+    // so a client that does not draw the reference link still shows the title and the address.
+    var citation = turn.Reference == null ? string.Empty : AssistantTemplates.Citation(_wikimed.Link(turn.Reference.Title, turn.Reference.Article));
     if (!_model.Enabled)
     {
-      yield return Delta(turn.Unavailable);
-      yield return await FinishAsync(turn, turn.Unavailable, MessageOrigins.Template, "model off", ct);
+      yield return Delta(turn.Unavailable + citation);
+      yield return await FinishAsync(turn, turn.Unavailable + citation, MessageOrigins.Template, "model off", ct);
       yield break;
     }
 
@@ -366,14 +382,15 @@ public sealed class AssistantService : IAssistantService
 
     if (refusal == null && failure == null)
     {
-      yield return await FinishAsync(turn, final, MessageOrigins.Model, null, ct);
+      if (citation.Length > 0) yield return Delta(citation);
+      yield return await FinishAsync(turn, final + citation, MessageOrigins.Model, null, ct);
       yield break;
     }
 
     // The model could not be reached part way, or the guard refused: the template takes over.
     var (replacement, origin, reason) = failure != null
-      ? (turn.Unavailable, MessageOrigins.Template, "unreachable")
-      : (turn.Fallback, MessageOrigins.Guard, "guard");
+      ? (turn.Unavailable + citation, MessageOrigins.Template, "unreachable")
+      : (turn.Fallback + citation, MessageOrigins.Guard, "guard");
     yield return shown.Length > 0
       ? new AssistantStreamEvent(AssistantStreamEvent.Replace, new ReplaceEventDto(replacement, reason))
       : Delta(replacement);

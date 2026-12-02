@@ -237,7 +237,7 @@ class MessageBubble<T extends ChatSession> extends StatelessWidget {
                           Text(thinking, style: theme.textTheme.bodySmall),
                         ],
                       )
-                    : Text(item.text, style: theme.textTheme.bodyMedium),
+                    : Text(item.replyText, style: theme.textTheme.bodyMedium),
               ),
             ),
             if (item.state == ChatItemState.dropped) _Dropped<T>(item: item),

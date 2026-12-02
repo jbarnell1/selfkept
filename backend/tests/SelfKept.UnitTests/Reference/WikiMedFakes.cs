@@ -44,6 +44,7 @@ public sealed class OffWikiMed : IWikiMed
 {
   public bool Enabled => false;
   public Task<WikiMedMatch?> ForQuestionAsync(string question, CancellationToken ct = default) => Task.FromResult<WikiMedMatch?>(null);
+  public Task<WikiMedMatch?> ForArticleAsync(string article, bool more = false, CancellationToken ct = default) => Task.FromResult<WikiMedMatch?>(null);
   public Task<ReferenceDto?> ForInsightAsync(string kind, IReadOnlyList<string> metrics, CancellationToken ct = default) => Task.FromResult<ReferenceDto?>(null);
   public ReferenceDto Link(string title, string article) => new(WikiMedLibrary.SourceName, title, null);
 }

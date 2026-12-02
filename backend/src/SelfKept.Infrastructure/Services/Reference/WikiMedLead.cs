@@ -12,6 +12,9 @@ public static partial class WikiMedLead
 {
   public const int DefaultMaxChars = 600;
 
+  /// <summary>The longer lead a follow-up ("tell me more") gets.</summary>
+  public const int MoreMaxChars = 1400;
+
   public static string? Title(string html)
   {
     var match = TitleTag().Match(html);
@@ -20,13 +23,15 @@ public static partial class WikiMedLead
     return title.Length == 0 ? null : title;
   }
 
-  public static string Excerpt(string html, int maxChars = DefaultMaxChars)
+  /// <param name="leadOnly">True for the paragraphs before the first heading; false for the body after them, for a follow-up (empty when there is none).</param>
+  public static string Excerpt(string html, int maxChars = DefaultMaxChars, bool leadOnly = true)
   {
     var lead = html;
     var start = lead.IndexOf("data-mw-section-id=\"0\"", StringComparison.Ordinal);
     if (start >= 0) lead = lead[start..];
     var end = SectionAfterLead().Match(lead);
-    if (end.Success) lead = lead[..end.Index];
+    if (!leadOnly) lead = end.Success ? lead[end.Index..] : string.Empty;
+    else if (end.Success) lead = lead[..end.Index];
     lead = Unwanted().Replace(lead, " ");
 
     var text = new StringBuilder();

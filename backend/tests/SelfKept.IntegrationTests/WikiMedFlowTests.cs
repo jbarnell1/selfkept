@@ -45,6 +45,7 @@ public class WikiMedFlowTests
     public bool Enabled => true;
     public string ModelName => "fake-local";
     public string? System { get; private set; }
+    public IReadOnlyList<ChatTurn> Turns { get; private set; } = [];
 
     public Task<ChatCompletion> CompleteAsync(string system, string user, ChatOptions options, CancellationToken ct = default) =>
       Task.FromResult(new ChatCompletion("Fine.", 1, 1));
@@ -55,6 +56,7 @@ public class WikiMedFlowTests
     public async IAsyncEnumerable<string> StreamAsync(IReadOnlyList<ChatTurn> turns, ChatOptions options, [EnumeratorCancellation] CancellationToken ct = default)
     {
       System = turns[0].Content;
+      Turns = turns;
       await Task.Yield();
       yield return "It is how much the gap between beats changes.";
     }
@@ -95,9 +97,9 @@ public class WikiMedFlowTests
     return client;
   }
 
-  private static async Task<(Guid Conversation, JsonElement Done)> AskAsync(HttpClient client, string text)
+  private static async Task<(Guid Conversation, JsonElement Done)> AskAsync(HttpClient client, string text, Guid? existing = null)
   {
-    var conversation = (await (await client.PostJsonAsync("/api/assistant/conversations", new { })).ReadJsonAsync()).GetProperty("id").GetGuid();
+    var conversation = existing ?? (await (await client.PostJsonAsync("/api/assistant/conversations", new { })).ReadJsonAsync()).GetProperty("id").GetGuid();
     var response = await client.PostJsonAsync($"/api/assistant/conversations/{conversation}/messages", new { text });
     response.StatusCode.Should().Be(HttpStatusCode.OK);
     var body = await response.Content.ReadAsStringAsync();
@@ -120,13 +122,48 @@ public class WikiMedFlowTests
     reference.GetProperty("source").GetString().Should().Be("WikiMed");
     reference.GetProperty("title").GetString().Should().Be("Heart rate variability");
     reference.GetProperty("url").GetString().Should().Be($"https://box.example.ts.net:10112/content/{Book}/Heart_rate_variability");
-    model.System.Should().Contain("Reference from WikiMed").And.Contain(Lead);
+    model.System.Should().Contain("Reference text on \"Heart rate variability\"").And.Contain(Lead).And.NotContain("app shows a link");
+    done.GetProperty("text").GetString().Should().Be($"It is how much the gap between beats changes.\n\nFrom WikiMed: Heart rate variability\nhttps://box.example.ts.net:10112/content/{Book}/Heart_rate_variability");
     kiwix.Requests.Should().Contain("Heart_rate_variability");
 
     var thread = await (await ada.GetAsync($"/api/assistant/conversations/{conversation}")).ReadJsonAsync();
     var messages = thread.GetProperty("messages");
     messages[1].GetProperty("reference").GetProperty("title").GetString().Should().Be("Heart rate variability");
     messages[0].GetProperty("reference").ValueKind.Should().Be(JsonValueKind.Null);
+  }
+
+  [Fact]
+  public async Task YesPlease_AfterAnArticle_KeepsItAndAsksForMore()
+  {
+    var (root, app, kiwix, model) = Create(on: true);
+    using var host = root;
+    var ada = await SignedInAsync(app);
+    var (conversation, _) = await AskAsync(ada, "What is heart rate variability?");
+
+    var (_, done) = await AskAsync(ada, "yes please", conversation);
+
+    done.GetProperty("reference").GetProperty("title").GetString().Should().Be("Heart rate variability");
+    done.GetProperty("text").GetString().Should().EndWith("Heart_rate_variability");
+    model.System.Should().Contain("asked to hear more");
+    model.Turns[^1].Content.Should().Be("Tell me more about Heart rate variability.");
+    // The earlier reply goes back to the model without the citation code added.
+    model.Turns.Where(t => t.Role == ChatTurn.Assistant).Should().OnlyContain(t => !t.Content.Contains("From WikiMed") && !t.Content.Contains("https://"));
+    var thread = await (await ada.GetAsync($"/api/assistant/conversations/{conversation}")).ReadJsonAsync();
+    thread.GetProperty("messages")[2].GetProperty("content").GetString().Should().Be("yes please");
+  }
+
+  [Fact]
+  public async Task YesPlease_WithNoArticleBefore_LooksNothingUp()
+  {
+    var (root, app, kiwix, _) = Create(on: true);
+    using var host = root;
+    var ada = await SignedInAsync(app);
+    var (conversation, _) = await AskAsync(ada, "Had oats for breakfast.");
+
+    var (_, done) = await AskAsync(ada, "yes please", conversation);
+
+    done.GetProperty("reference").ValueKind.Should().Be(JsonValueKind.Null);
+    kiwix.Requests.Should().BeEmpty();
   }
 
   [Fact]

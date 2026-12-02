@@ -156,6 +156,16 @@ class ChatItem {
   /// An answer from a cloud model, set apart from local replies.
   bool get isCloud => !isUser && origin == MessageOrigin.cloud;
 
+  /// A reply's words without the source block the server adds under it
+  /// ("From WikiMed: title" and the address) when the app draws the source
+  /// itself as a link. Older apps show that block as plain text instead.
+  String get replyText {
+    final source = reference;
+    if (source == null) return text;
+    final at = text.lastIndexOf('\n\nFrom ${source.source}: ');
+    return at < 0 ? text : text.substring(0, at);
+  }
+
   factory ChatItem.fromMessage(AssistantMessage m) => ChatItem(
     key: m.id,
     role: m.role,

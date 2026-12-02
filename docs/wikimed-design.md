@@ -38,18 +38,47 @@ For a chat message, `WikiMedQuestion` and `WikiMedLibrary` decide:
 
 Only what the person typed is looked up, never a photo's description.
 
+### Follow-ups
+
+A short reply that asks to go on ("yes please", "sure", "tell me more", "go on", "more about
+that"; `WikiMedQuestion.IsFollowUp`) right after a reply that had an article keeps that article.
+The model then reads the article's body after the lead (up to 1400 characters, the next part of the
+article rather than the same lead again), and the person's turn reaches the model as "Tell me more
+about {title}." because a bare "yes please" gives a small model nothing to answer. The stored
+message stays as typed. A follow-up after a reply without an article looks nothing up.
+
 ## What the model is told
 
-The system prompt gains one block (`AssistantTemplates.WikiMedSystemLine`): the article title,
-that the text is general background and not about this person or their record, that it may be
-used to explain the topic in a sentence or two, and that no number, dose, medicine, supplement or
-treatment from it may be repeated, nor any condition it describes said to be the person's. The
-app shows the link, so the model adds none.
+The system prompt gains one block (`AssistantTemplates.WikiMedSystemLine`): the article title and
+its text, marked as general background that is not about this person or their record. The model
+is told to answer with the key points of that text in its own plain words (two to four sentences,
+or three to five for a follow-up), to add a line from the brief only when the brief has a reading
+on the same topic, and never to say the record measures or shows something the brief does not. It
+must not mention the reference, an article, a link or that more information exists: the first
+version said the app shows a link, and the model then wrote "a link is included below" instead of
+using the text. No number, dose, medicine, supplement or treatment from it may be repeated, nor
+any condition it describes said to be the person's.
 
 The guard does not change. "The allowed text" is still the brief plus the person's message, so a
 number, a dose unit or a remedy name that appears only in the passage fails the guard and the
-template replaces the reply. The link still shows under the template: it is chosen by code and
-says only which article fits the question.
+template replaces the reply.
+
+## The citation under the reply
+
+After the guard, code adds the source to the reply's text:
+
+```
+...the model's reply.
+
+From WikiMed: Heart rate variability
+https://box.tailnet.ts.net:10112/content/mdwiki_en_all_maxi_2025-11/Heart_rate_variability
+```
+
+It goes on every reply that had an article: the model's, the guard's template and the
+model-unavailable template. It is part of the streamed text (a last `delta`), the `done` text and
+the stored message, so an app too old to draw the `reference` still shows the title and the
+address. The app draws the `reference` as a link and hides that block (`ChatItem.replyText`).
+Earlier replies go back to the model without it, so the model never sees an address to copy.
 
 ## Insights and the brief
 
