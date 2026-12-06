@@ -1,8 +1,12 @@
+import 'dart:convert';
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:selfkept/models/lab.dart';
 import 'package:selfkept/pages/lab_entry_page.dart';
+import 'package:selfkept/services/lab_pages.dart';
 import 'package:selfkept/services/ocr/ocr.dart';
 import 'package:selfkept/theme/tokens.dart';
 import 'package:selfkept/utils/api_error.dart';
@@ -19,6 +23,74 @@ class _Scanner implements TextScanner {
   @override
   Future<List<String>> linesFromImage(Uint8List jpegBytes) async => const [];
 }
+
+/// Reads a fake page: its bytes are its text, one line per row. A page whose
+/// text is FAIL cannot be read.
+class _PageScanner implements TextScanner {
+  const _PageScanner();
+
+  @override
+  bool get available => true;
+
+  @override
+  Future<List<String>> linesFromImage(Uint8List jpegBytes) async {
+    final text = utf8.decode(jpegBytes);
+    if (text == 'FAIL') throw StateError('unreadable');
+    return text.split('\n');
+  }
+}
+
+/// Hands over the next batch of pages for each pick, and records what it was
+/// asked to join.
+class _Picker extends LabPagePicker {
+  final List<List<String>> batches;
+  final List<LabPageSource> sources = [];
+  List<Uint8List>? combined;
+
+  _Picker(this.batches);
+
+  @override
+  Future<List<Uint8List>> pick(LabPageSource source) async {
+    sources.add(source);
+    if (batches.isEmpty) return const [];
+    return [for (final t in batches.removeAt(0)) utf8.encode(t)];
+  }
+
+  @override
+  Future<Uint8List?> combine(List<Uint8List> pages) async {
+    combined = pages;
+    return pages.isEmpty ? null : utf8.encode('joined ${pages.length}');
+  }
+}
+
+/// The server's parse, faked: each line "lab.key value" is a sure match.
+Map<String, dynamic> _parse(Object? data) {
+  final text = (data as Map)['text'] as String;
+  return {
+    'candidates': [
+      for (final (i, line) in text.split('\n').indexed)
+        if (line.startsWith('lab.'))
+          {
+            'metricKey': line.split(' ')[0],
+            'displayName': line.split(' ')[0],
+            'value': double.parse(line.split(' ')[1]),
+            'unit': null,
+            'flag': null,
+            'rawText': line,
+            'confidence': 1.0,
+            'line': i,
+          },
+    ],
+    'unmatchedLines': <String>[],
+  };
+}
+
+String _text(WidgetTester tester, String key) => tester
+    .widget<TextField>(
+      find.descendant(of: _field(key), matching: find.byType(TextField)),
+    )
+    .controller!
+    .text;
 
 Finder _field(String key) => find.byKey(ValueKey('field-$key'));
 
@@ -48,6 +120,7 @@ void main() {
     TextScanner scanner = const _Scanner(available: false),
     ParseResult? prefill,
     ThemeData? theme,
+    LabPagePicker picker = const ImageLabPagePicker(),
   }) async {
     await usePhoneSize(tester);
     await tester.pumpWidget(
@@ -58,8 +131,11 @@ void main() {
               child: TextButton(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) =>
-                        LabEntryPage(scanner: scanner, prefill: prefill),
+                    builder: (_) => LabEntryPage(
+                      scanner: scanner,
+                      prefill: prefill,
+                      picker: picker,
+                    ),
                   ),
                 ),
                 child: const Text('launch'),
@@ -227,7 +303,7 @@ void main() {
   ) async {
     await open(tester, scanner: const _Scanner(available: true));
     expect(find.text('Take a photo'), findsOneWidget);
-    expect(find.text('Choose a screenshot'), findsOneWidget);
+    expect(find.text('Choose screenshots'), findsOneWidget);
     expect(find.text('Keep these results'), findsNothing);
     await tester.tap(find.text('Type them in instead'));
     await tester.pumpAndSettle();
@@ -317,6 +393,127 @@ void main() {
     final crp = results.firstWhere((r) => r['metricKey'] == 'lab.hscrp');
     expect(crp['unit'], 'mg/L');
     expect(crp.containsKey('flag'), isFalse);
+  });
+
+  group('several pages', () {
+    setUp(() => h.api.on('POST', '/labs/parse', _parse));
+
+    testWidgets('screenshots are read page by page into one panel', (
+      tester,
+    ) async {
+      final picker = _Picker([
+        ['lab.apob 92\nlab.hscrp 1.1', 'lab.glucose 88', 'lab.hscrp 9'],
+      ]);
+      await open(tester, scanner: const _PageScanner(), picker: picker);
+      await tester.tap(find.text('Choose screenshots'));
+      await tester.pumpAndSettle();
+
+      expect(picker.sources, [LabPageSource.gallery]);
+      expect(h.api.calls.where((c) => c == 'POST /labs/parse'), hasLength(3));
+      expect(find.text('Read from 3 pages'), findsOneWidget);
+      expect(_text(tester, 'lab.apob'), '92');
+      expect(_text(tester, 'lab.glucose'), '88');
+      // Two pages gave hs-CRP with the same confidence: the earlier page wins.
+      expect(_text(tester, 'lab.hscrp'), '1.1');
+
+      await tester.tap(find.text('Keep these results'));
+      await tester.pumpAndSettle();
+      expect(picker.combined, hasLength(3));
+      final body = lastReportBody();
+      expect(body['image'], base64Encode(utf8.encode('joined 3')));
+      expect(body['provider'], 'rythm');
+      final results = (body['results'] as List).cast<Map<String, dynamic>>();
+      expect(results.map((r) => r['metricKey']).toSet(), {
+        'lab.apob',
+        'lab.hscrp',
+        'lab.glucose',
+      });
+    });
+
+    testWidgets('Add another page fills empty fields and keeps typed ones', (
+      tester,
+    ) async {
+      final picker = _Picker([
+        ['lab.apob 92'],
+        ['lab.apob 50\nlab.glucose 88'],
+      ]);
+      await open(tester, scanner: const _PageScanner(), picker: picker);
+      await tester.tap(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Read from 1 page'), findsOneWidget);
+      await _type(tester, 'lab.apob', '95');
+
+      await tester.ensureVisible(find.text('Add another page'));
+      await tester.tap(find.text('Add another page'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose screenshots').last);
+      await tester.pumpAndSettle();
+
+      expect(picker.sources, [LabPageSource.camera, LabPageSource.gallery]);
+      expect(find.text('Read from 2 pages'), findsOneWidget);
+      expect(_text(tester, 'lab.apob'), '95');
+      expect(_text(tester, 'lab.glucose'), '88');
+    });
+
+    testWidgets('a page that cannot be read is named, the rest are kept', (
+      tester,
+    ) async {
+      final picker = _Picker([
+        ['lab.apob 92', 'FAIL'],
+      ]);
+      await open(tester, scanner: const _PageScanner(), picker: picker);
+      await tester.tap(find.text('Choose screenshots'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          '1 of 2 pages could not be read. You can type those values in.',
+        ),
+        findsOneWidget,
+      );
+      expect(_text(tester, 'lab.apob'), '92');
+    });
+
+    testWidgets('backing out of the picker stays on the choices', (
+      tester,
+    ) async {
+      final picker = _Picker([]);
+      await open(tester, scanner: const _PageScanner(), picker: picker);
+      await tester.tap(find.text('Choose screenshots'));
+      await tester.pumpAndSettle();
+      expect(find.text('Take a photo'), findsOneWidget);
+      expect(h.api.calls.contains('POST /labs/parse'), isFalse);
+    });
+  });
+
+  testWidgets('one page is kept as it is; none gives no image', (tester) async {
+    final one = Uint8List.fromList([1, 2, 3]);
+    expect(await stitchPages([one]), same(one));
+    expect(await stitchPages(const []), isNull);
+  });
+
+  testWidgets('pages are stacked at one width into one PNG', (tester) async {
+    await tester.runAsync(() async {
+      Future<Uint8List> png(int w, int h) async {
+        final recorder = ui.PictureRecorder();
+        ui.Canvas(recorder).drawRect(
+          ui.Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+          ui.Paint()..color = const ui.Color(0xFF3366CC),
+        );
+        final image = await recorder.endRecording().toImage(w, h);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        return data!.buffer.asUint8List();
+      }
+
+      final joined = await stitchPages([
+        await png(200, 100),
+        await png(100, 80),
+      ]);
+      final codec = await ui.instantiateImageCodec(joined!);
+      final frame = (await codec.getNextFrame()).image;
+      // The narrow page is scaled up to the wide one: 100 + 160 tall.
+      expect(frame.width, 200);
+      expect(frame.height, 260);
+    });
   });
 
   testWidgets('markers failing to load shows a retry', (tester) async {
