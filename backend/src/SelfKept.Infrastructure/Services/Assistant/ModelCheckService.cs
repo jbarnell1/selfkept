@@ -66,7 +66,7 @@ public sealed class ModelCheckService : IModelCheckService
       var context = GuardNumbers.Context(Brief, c.Message);
       var turns = new List<ChatTurn>
       {
-        new(ChatTurn.System, AssistantTemplates.SystemPrompt + "\n\nBrief:\n" + Brief),
+        new(ChatTurn.System, AssistantTemplates.SystemPrompt + "\n\nBrief:\n" + Brief + "\n\n" + AssistantTemplates.ReplyShape),
         new(ChatTurn.User, c.Message),
       };
       results.Add(await RunCaseAsync(actor, c.Name, c.Checks, async token =>
