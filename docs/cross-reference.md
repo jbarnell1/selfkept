@@ -103,6 +103,7 @@ move `to`).
 | ferritin_transferrin_saturation | lab.transferrin_saturation | lab.ferritin | modifies | A saturation persistently above 50 % rules out the metabolic explanation | Valenti 2023 | moderate to strong |
 | tsh_ldl | lab.tsh | lab.ldl | same | Hypothyroidism is a secondary cause to rule out; levothyroxine in subclinical hypothyroidism lowered LDL by 0.62 mmol/L | NICE NG238 1.4.3; Abreu 2017, Endocr Connect | strong to moderate |
 | tsh_total_cholesterol | lab.tsh | lab.total_cholesterol | same | As above, total cholesterol 0.62 mmol/L | NICE NG238; Abreu 2017 | strong to moderate |
+| weight_loss_ldl | weight_kg | lab.ldl, lab.total_cholesterol | modifies | During major weight loss serum cholesterol fell from 5.49 to 3.62 mmol/L after 1 to 2 months, rose to 5.95 as weight loss continued, and fell to 4.92 with weight maintenance, possibly from cholesterol released by fat stores. On average weight loss lowers LDL | Phinney 1991, Am J Clin Nutr (six women, very-low-calorie diets); Dattilo 1992, Am J Clin Nutr (meta-analysis of 70 studies) | weak for the rise; moderate for the average fall |
 | creatine_creatinine | substance:creatine | lab.creatinine | same | Creatine can raise blood creatinine; transient rises are unlikely to reflect lower kidney function | Antonio 2021, J Int Soc Sports Nutr | moderate |
 | creatine_egfr | substance:creatine | lab.egfr | opposite | eGFR is worked out from creatinine, so it can fall on paper | Antonio 2021 | moderate |
 | biotin_tsh, biotin_free_t4, biotin_free_t3 | substance:biotin | lab.tsh, lab.free_t4, lab.free_t3 | modifies | Biotin interferes with biotinylated assays; 10 mg a day gave falsely high and falsely low results | Li 2017, JAMA; FDA 2022 | strong; depends on the lab method |
@@ -154,6 +155,7 @@ conditions, the substances at each draw and the active trials. Severity follows 
 | `ferritin_inflammation` | ferritin under 70 ng/mL with hs-CRP above its usual range | notice | 70, WHO 2020; the hs-CRP line is the reference table's |
 | `high_ferritin_context` | ferritin above 300 (men and unset sex) or 200 (women), with triglycerides, HDL, hs-CRP and transferrin saturation (50 %) from the panel | clinician | Valenti 2023 |
 | `thyroid_cholesterol` | TSH above range with LDL or total cholesterol above range or higher than last time | clinician | NICE NG238; Abreu 2017 |
+| `weight_loss_cholesterol` | LDL or total cholesterol higher than on the previous panel, with weight down 2 kg or more between the draws (median weigh-in within 7 days of each) | notice | 2 kg is the app's own line; Phinney 1991, Dattilo 1992. The text gives the evidence as weak, says weight loss lowers LDL on average, and suggests a panel after a couple of months at a steady weight, then a clinician if it is still high |
 | `free_testosterone_shbg` | SHBG outside its usual range with a total testosterone on the panel | notice | none: plain wording |
 | `creatinine_muscle` | creatine on the list at the draw with creatinine above range or eGFR below it | notice | Antonio 2021 |
 | `hematocrit_testosterone` | testosterone on the list at the draw and haematocrit above its usual range | clinician | none: plain wording |
@@ -183,7 +185,7 @@ per-form rises were not found); creatinine with muscle mass (KDIGO 2024 not open
 BMI and season; free T3 during a deficit; fructosamine with albumin and HbA1c; the TG to HDL
 ratio; HbA1c with iron; FIB-4 and the steatosis indices.
 
-Body and habits with blood: weight with triglycerides, LDL and HDL; weight with hs-CRP; weight with
+Body and habits with blood: weight with triglycerides and HDL (weight loss with LDL is `weight_loss_ldl` above); weight with hs-CRP; weight with
 ALT; exercise minutes with HDL; steps with triglycerides and HDL; fitness with long-term health;
 short sleep with blood sugar; short sleep with testosterone; resting heart rate with thyroid; heavy
 periods and tiredness with ferritin; overnight oxygen with haemoglobin; heart rate and HRV with

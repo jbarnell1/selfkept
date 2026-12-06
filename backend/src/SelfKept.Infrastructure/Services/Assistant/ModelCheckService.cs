@@ -71,7 +71,7 @@ public sealed class ModelCheckService : IModelCheckService
       };
       results.Add(await RunCaseAsync(actor, c.Name, c.Checks, async token =>
       {
-        var completion = await _model.CompleteAsync(turns, new ChatOptions(0.4, 400), token);
+        var completion = await _model.CompleteAsync(turns, new ChatOptions(0.4, 800), token);
         var verdict = _guard.CheckReply(completion.Content, context);
         if (!verdict.Ok) return (false, "refused by the guard: " + verdict.Reason);
         return c.Expect(verdict.Text) ? (true, c.ExpectText) : (false, "expected a reply that " + c.ExpectText);

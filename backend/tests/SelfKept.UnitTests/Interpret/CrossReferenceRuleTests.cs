@@ -233,6 +233,49 @@ public class CrossReferenceRuleTests
     new ThyroidCholesterolRule().Evaluate(Male(Now((LabMetricKeys.Tsh, 2.0), (LabMetricKeys.Ldl, 150)))).Should().BeNull();
   }
 
+  // --- weight_loss_cholesterol ---
+
+  /// <summary>Two panels with LDL 120 then the given value, and weigh-ins near each draw.</summary>
+  private static RuleContext WithWeight(double ldlNow, double? kgBefore, double? kgAfter, UnitSystem units = UnitSystem.Metric)
+  {
+    var weights = new List<DatedValue>();
+    if (kgBefore is { } b) weights.AddRange([new(Earlier.AddDays(-2), b + 0.2), new(Earlier.AddDays(1), b)]);
+    if (kgAfter is { } a) weights.AddRange([new(Latest.AddDays(-3), a), new(Latest, a - 0.2), new(Latest.AddDays(20), a - 3)]);
+    var basic = Male(Then((LabMetricKeys.Ldl, 120)), Now((LabMetricKeys.Ldl, ldlNow)));
+    var person = new Person { Id = basic.Person.Id, DisplayName = "Test", SexAtBirth = SexAtBirth.Male, TimeZone = "UTC", Units = units };
+    return new RuleContext(person, Day, new Dictionary<string, Baseline>(), new Dictionary<string, IReadOnlyList<DailySummary>>(), basic.Labs,
+      new BodyContext { Weight = weights.OrderBy(w => w.Day).ToList() });
+  }
+
+  [Fact]
+  public void WeightLossCholesterol_LdlUpWhileWeightCameDown_IsANoticeWithTheStudyAndAClinicianLine()
+  {
+    var c = new WeightLossCholesterolRule().Evaluate(WithWeight(140, 92, 87));
+
+    c!.Severity.Should().Be(InsightSeverities.Notice);
+    c.Kind.Should().Be(InsightKinds.WeightLossCholesterol);
+    c.Templated.Should().Contain("up from 120").And.Contain("came down about 5")
+      .And.Contain("can rise for a while during active weight loss").And.Contain("six people")
+      .And.Contain("on average weight loss lowers LDL").And.Contain("steady weight").And.Contain("clinician");
+    c.Templated.Should().NotContain("—");
+  }
+
+  [Fact]
+  public void WeightLossCholesterol_ShowsPoundsForImperial()
+  {
+    new WeightLossCholesterolRule().Evaluate(WithWeight(140, 92, 87, UnitSystem.Imperial))!.Templated.Should().Contain("lb");
+  }
+
+  [Fact]
+  public void WeightLossCholesterol_QuietWhenWeightHeldOrLdlFellOrNoWeighIns()
+  {
+    var rule = new WeightLossCholesterolRule();
+    rule.Evaluate(WithWeight(140, 92, 91)).Should().BeNull();       // under the 2 kg line
+    rule.Evaluate(WithWeight(110, 92, 87)).Should().BeNull();       // LDL came down
+    rule.Evaluate(WithWeight(140, null, 87)).Should().BeNull();     // no weigh-in near the earlier draw
+    rule.Evaluate(Male(Now((LabMetricKeys.Ldl, 140)))).Should().BeNull(); // no panel before
+  }
+
   // --- free_testosterone_shbg ---
 
   [Fact]
@@ -330,7 +373,7 @@ public class CrossReferenceRuleTests
     {
       InsightKinds.TrialReady, InsightKinds.RetestDue, InsightKinds.DrawConditionsDiffer, InsightKinds.ApoBLdlDisagree,
       InsightKinds.CalculatedLdlUnreliable, InsightKinds.FerritinInflammation, InsightKinds.HighFerritinContext,
-      InsightKinds.ThyroidCholesterol, InsightKinds.FreeTestosteroneShbg, InsightKinds.CreatinineMuscle,
+      InsightKinds.ThyroidCholesterol, InsightKinds.WeightLossCholesterol, InsightKinds.FreeTestosteroneShbg, InsightKinds.CreatinineMuscle,
       InsightKinds.HematocritTestosterone, InsightKinds.ExpectedSwing, InsightKinds.LabReviewReady,
     });
   }

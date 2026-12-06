@@ -151,6 +151,12 @@ public class ReplyGuardTests
   }
 
   [Fact]
+  public void Sanitise_DropsBoldMarkers()
+  {
+    ReplyGuard.Sanitise("**One thing to ask:** whether a __repeat__ test helps.").Should().Be("One thing to ask: whether a repeat test helps.");
+  }
+
+  [Fact]
   public void CheckReply_TooLong_IsRefused()
   {
     _guard.CheckReply(new string('a', ReplyGuard.MaxReplyLength + 1), Context()).Ok.Should().BeFalse();

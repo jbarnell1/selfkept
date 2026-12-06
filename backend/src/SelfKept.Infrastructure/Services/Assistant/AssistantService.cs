@@ -45,7 +45,7 @@ public sealed class AssistantService : IAssistantService
 
   private const int AutoTitleLength = 60;
 
-  private static readonly ChatOptions ReplyOptions = new(Temperature: 0.4, MaxTokens: 400);
+  private static readonly ChatOptions ReplyOptions = new(Temperature: 0.4, MaxTokens: 800);
 
   private readonly IAssistantRepository _repository;
   private readonly IPersonRepository _persons;

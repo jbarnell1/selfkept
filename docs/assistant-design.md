@@ -249,6 +249,15 @@ reply is a fixed template and the model is never called:
 A plain negation right before the phrase ("no chest pain") does not trigger a template. Each red
 flag is audited as `assistant.red_flag_answered`.
 
+The chat's system prompt (`AssistantTemplates.SystemPrompt`) asks the model to answer the question
+first, to explain in general terms what commonly affects a reading (hedged, never as the cause in
+this person's case), to connect the one or two things in the person's message or the brief that
+matter most (a weight change, more exercise, illness, sleep, how a test was drawn), to keep any
+evidence grade the brief gives, and, for a flagged or worsening result, to say why a doctor could
+help and one thing to ask. It steers wording away from what the guard refuses ("due to", "you have
+a condition") and never mentions its own rules. A short reply shape (`ReplyShape`) is repeated after
+the brief, where a small model weighs it most; photo and WikiMed replies carry their own shape.
+
 A model reply, and each streamed sentence, must pass every rule below. "The allowed text" means
 the brief (with its playbook entries) plus the person's own message.
 
@@ -276,12 +285,15 @@ the brief (with its playbook entries) plus the person's own message.
    paracetamol, antihistamine, iron, creatine, fish oil and others) must appear in the allowed
    text. In practice that means a playbook entry that applies today, the person's medicine list,
    or the person's own question.
-8. Length: a whole reply is at most 1200 characters. An encouragement line is at most 240 and
-   holds no question.
+8. Length: a whole reply is at most 3000 characters, a backstop for a runaway reply only. Every
+   sentence has passed the rules above before the length is checked, so the prompt sets the length
+   (it asks for one that fits the question) and the guard does not. Replies are asked for with at
+   most 800 tokens. An encouragement line is at most 240 and holds no question.
 9. Encouragement and brief lines also may not promise: no "will improve", "will show",
    "definitely", "guarantee" or "for sure".
 
-Em and en dashes from the model are rewritten to commas and hyphens, not refused. When a reply
+Em and en dashes from the model are rewritten to commas and hyphens, not refused, and bold markers
+(`**`, `__`) are dropped, because the chat shows plain text. When a reply
 fails, a template replaces it:
 
 - "I held that answer back because it did not pass my checks. Here is what your record says." It
