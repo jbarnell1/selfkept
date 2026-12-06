@@ -141,6 +141,7 @@ public static class InsightKinds
   public const string FerritinInflammation = "ferritin_inflammation";
   public const string HighFerritinContext = "high_ferritin_context";
   public const string ThyroidCholesterol = "thyroid_cholesterol";
+  public const string WeightLossCholesterol = "weight_loss_cholesterol";
   public const string FreeTestosteroneShbg = "free_testosterone_shbg";
   public const string CreatinineMuscle = "creatinine_muscle";
   public const string HematocritTestosterone = "hematocrit_testosterone";
@@ -151,7 +152,7 @@ public static class InsightKinds
   public static readonly IReadOnlySet<string> AboutAPanel = new HashSet<string>(StringComparer.Ordinal)
   {
     LabOutOfRange, LabTrend, TrialReady, DrawConditionsDiffer, ApoBLdlDisagree, CalculatedLdlUnreliable,
-    FerritinInflammation, HighFerritinContext, ThyroidCholesterol, FreeTestosteroneShbg, CreatinineMuscle,
+    FerritinInflammation, HighFerritinContext, ThyroidCholesterol, WeightLossCholesterol, FreeTestosteroneShbg, CreatinineMuscle,
     HematocritTestosterone, ExpectedSwing, LabReviewReady,
   };
 }

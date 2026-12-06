@@ -45,7 +45,7 @@ public sealed class AssistantService : IAssistantService
 
   private const int AutoTitleLength = 60;
 
-  private static readonly ChatOptions ReplyOptions = new(Temperature: 0.4, MaxTokens: 400);
+  private static readonly ChatOptions ReplyOptions = new(Temperature: 0.4, MaxTokens: 800);
 
   private readonly IAssistantRepository _repository;
   private readonly IPersonRepository _persons;
@@ -256,6 +256,8 @@ public sealed class AssistantService : IAssistantService
     }
     reference ??= typed.Length > 0 ? await _wikimed.ForQuestionAsync(typed, ct) : null;
     if (reference != null) system.Append("\n\n").Append(AssistantTemplates.WikiMedSystemLine(reference.Title, reference.Excerpt, more));
+    // Last, so a long brief does not bury it. Photo and WikiMed replies carry their own shape.
+    else if (photoKind == null) system.Append("\n\n").Append(AssistantTemplates.ReplyShape);
     var turns = new List<ChatTurn> { new(ChatTurn.System, system.ToString()) };
     foreach (var past in history)
     {
