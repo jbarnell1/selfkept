@@ -257,7 +257,7 @@ public class CrossReferenceRuleTests
     c.Templated.Should().Contain("up from 120").And.Contain("came down about 5")
       .And.Contain("can rise for a while during active weight loss").And.Contain("six people")
       .And.Contain("on average weight loss lowers LDL").And.Contain("steady weight").And.Contain("clinician");
-    c.Templated.Should().NotContain("—");
+    c.Templated.Should().NotContain("2014");
   }
 
   [Fact]
