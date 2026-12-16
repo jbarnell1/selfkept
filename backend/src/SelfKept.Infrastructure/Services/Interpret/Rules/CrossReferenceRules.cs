@@ -1,6 +1,7 @@
 using SelfKept.Core.Entities;
 using SelfKept.Core.Enums;
 using SelfKept.Core.Interfaces;
+using SelfKept.Infrastructure.Services.Body;
 using SelfKept.Infrastructure.Services.Labs;
 
 namespace SelfKept.Infrastructure.Services.Interpret.Rules;
@@ -362,6 +363,68 @@ public sealed class ThyroidCholesterolRule : RuleBase
     if (panel.Substances.Contains(SubstanceTags.Biotin)) text += " Biotin is on your list, and it can interfere with some thyroid test methods; mention it.";
     return Candidate(InsightSeverities.Clinician, [LabMetricKeys.Tsh, .. lipids.Select(l => l.Key)], text, 0,
       ("reportId", panel.ReportId), ("tsh", tsh.Value), ("lipids", lipids.Select(l => l.Key).ToArray()), ("link", "tsh_ldl"));
+  }
+}
+
+/// <summary>
+/// LDL or total cholesterol higher than on the panel before, with weight down by at least
+/// <see cref="MinLossKg"/> between the two draws. Notice. In major weight loss, serum cholesterol
+/// fell at first, then rose above baseline while weight loss went on, possibly from cholesterol
+/// released by fat stores, and fell again after two months or more at a steady weight (Phinney
+/// 1991, six women). On average weight loss lowers LDL (Dattilo 1992, 70 studies), so the rule
+/// only frames the rise; it does not explain it away.
+/// </summary>
+public sealed class WeightLossCholesterolRule : RuleBase
+{
+  /// <summary>The app's own line for "weight came down between the draws"; no source sets it.</summary>
+  public const double MinLossKg = 2.0;
+
+  /// <summary>Weigh-ins this many days either side of a draw stand for the weight at it.</summary>
+  public const int WindowDays = 7;
+
+  public override string Kind => InsightKinds.WeightLossCholesterol;
+
+  public override IReadOnlyList<string> MetricsUsed(RuleContext context) => [];
+
+  public override InsightCandidate? Evaluate(RuleContext context)
+  {
+    var panel = LabRules.CurrentPanel(context);
+    var previous = CrossReferenceRules.Previous(context);
+    if (panel == null || previous == null) return null;
+
+    var risen = new List<(string Key, string Phrase)>();
+    foreach (var key in new[] { LabMetricKeys.Ldl, LabMetricKeys.TotalCholesterol })
+    {
+      if (panel.Result(key) is not { } now || previous.Result(key) is not { } then || now.Value <= then.Value) continue;
+      risen.Add((key, $"{context.Labs.DisplayName(key)} {LabRules.Amount(now.Value, now.Unit)}, up from {LabRules.Num(then.Value)}"));
+    }
+    if (risen.Count == 0) return null;
+
+    if (WeightNear(context, previous.CollectedOn) is not { } before || WeightNear(context, panel.CollectedOn) is not { } after) return null;
+    var lost = before - after;
+    if (lost < MinLossKg) return null;
+
+    var amount = BodyUnits.Format(lost, "kg", context.Person.Units);
+    var text = $"{CrossReferenceRules.List(risen.Select(r => r.Phrase))}, while your weight came down about {amount} between the panels. " +
+      "Cholesterol can rise for a while during active weight loss: in a small study of major weight loss it fell at first, then rose above where it started as the weight kept coming off, possibly from cholesterol released by fat stores, and fell again once weight held steady. " +
+      "The evidence is weak, from six people, and on average weight loss lowers LDL. " +
+      "A panel taken after a couple of months at a steady weight gives a clearer read; if it is still high then, it is worth raising with a clinician.";
+    return Candidate(InsightSeverities.Notice, risen.Select(r => r.Key).ToList(), text, 0,
+      ("reportId", panel.ReportId), ("previousReportId", previous.ReportId), ("lostKg", Math.Round(lost, 1)),
+      ("lipids", risen.Select(r => r.Key).ToArray()), ("link", "weight_loss_ldl"));
+  }
+
+  /// <summary>The median weigh-in within <see cref="WindowDays"/> of the day, or null when there is none.</summary>
+  private static double? WeightNear(RuleContext context, DateOnly day)
+  {
+    var values = context.Body.Weight
+      .Where(w => Math.Abs(w.Day.DayNumber - day.DayNumber) <= WindowDays)
+      .Select(w => w.Value)
+      .Order()
+      .ToList();
+    if (values.Count == 0) return null;
+    var mid = values.Count / 2;
+    return values.Count % 2 == 1 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
   }
 }
 

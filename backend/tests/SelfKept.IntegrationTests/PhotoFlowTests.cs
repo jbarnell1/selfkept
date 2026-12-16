@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SelfKept.Core.Interfaces;
+using SelfKept.Infrastructure.Services.Assistant;
 using Xunit;
 
 namespace SelfKept.IntegrationTests;
@@ -248,7 +249,16 @@ public class PhotoFlowTests
     stream.Should().Contain("\"entries\":[]");
     var system = model.Sent.Last().First(t => t.Role == ChatTurn.System).Content;
     system.Should().Contain("You cannot see the photo");
+    // A photo reply has its own shape, so the plain reply shape is not added.
+    system.Should().NotContain(AssistantTemplates.ReplyShape);
     model.Sent.Last().Last().Content.Should().Be("What is in this photo?\nPhoto: A bowl of pasta with 3 meatballs.");
+
+    // A typed message without a photo ends the system turn with the reply shape, after the brief.
+    (await ada.PostJsonAsync($"/api/assistant/conversations/{conversation}/messages", new { text = "My LDL went up again." }))
+      .StatusCode.Should().Be(HttpStatusCode.OK);
+    var plain = model.Sent.Last().First(t => t.Role == ChatTurn.System).Content;
+    plain.Should().EndWith(AssistantTemplates.ReplyShape);
+    plain.IndexOf("Brief:", StringComparison.Ordinal).Should().BeLessThan(plain.IndexOf(AssistantTemplates.ReplyShape, StringComparison.Ordinal));
 
     var thread = await (await ada.GetAsync($"/api/assistant/conversations/{conversation}")).ReadJsonAsync();
     var user = thread.GetProperty("messages").EnumerateArray().First(m => m.GetProperty("role").GetString() == "user");

@@ -49,6 +49,7 @@ public sealed class RuleEngine : IRuleEngine
     new FerritinInflammationRule(),
     new HighFerritinRule(),
     new ThyroidCholesterolRule(),
+    new WeightLossCholesterolRule(),
     new FreeTestosteroneShbgRule(),
     new CreatinineMuscleRule(),
     new HematocritTestosteroneRule(),

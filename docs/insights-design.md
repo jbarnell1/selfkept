@@ -131,6 +131,7 @@ Added with the lab review package. Each reads the lab context (the two latest pa
 | `ferritin_inflammation` | ferritin under 70 ng/mL with hs-CRP above its usual range | notice |
 | `high_ferritin_context` | ferritin above 300 ng/mL (men) or 200 (women), shown with triglycerides, HDL, hs-CRP and transferrin saturation | clinician |
 | `thyroid_cholesterol` | TSH above range with LDL or total cholesterol above range or higher than last time | clinician |
+| `weight_loss_cholesterol` | LDL or total cholesterol higher than last time while weight came down 2 kg or more between the draws | notice |
 | `free_testosterone_shbg` | SHBG outside its usual range with a total testosterone on the panel | notice |
 | `creatinine_muscle` | creatine on the list at the draw with creatinine above range or eGFR below it | notice |
 | `hematocrit_testosterone` | testosterone on the list at the draw and haematocrit above its usual range | clinician |

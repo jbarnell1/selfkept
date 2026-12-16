@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
@@ -12,6 +12,7 @@ import '../models/lab.dart';
 import '../models/lab_review.dart';
 import '../providers/systems_scope.dart';
 import '../providers/labs_provider.dart';
+import '../services/lab_pages.dart';
 import '../services/labs_service.dart';
 import '../services/ocr/ocr.dart';
 import '../theme/tokens.dart';
@@ -23,8 +24,8 @@ import 'labs/draw_conditions_page.dart';
 
 enum _Stage { choose, reading, sheet }
 
-/// Add a panel: pick a photo or screenshot, read it on the phone, then check
-/// every value in one form before anything is stored. Where no on-device
+/// Add a panel: take a photo or pick one or more screenshots, read every page
+/// on the phone, then check every value in one form before anything is stored. Where no on-device
 /// reading exists the form opens straight away, empty.
 class LabEntryPage extends StatefulWidget {
   /// Replaceable so a test can choose whether scanning is available.
@@ -37,17 +38,34 @@ class LabEntryPage extends StatefulWidget {
   /// Who drew the panel the [prefill] came from: rythm, manual or other.
   final String prefillProvider;
 
+  /// Replaceable so a test hands over pages without the platform picker.
+  final LabPagePicker picker;
+
   const LabEntryPage({
     super.key,
     this.scanner,
     this.prefill,
     this.prefillProvider = 'rythm',
+    this.picker = const ImageLabPagePicker(),
   });
 
   static const String readingText = 'Reading the results...';
   static const String keepLabel = 'Keep these results';
   static const String unreadableText =
       'Could not read that image. You can type the values in.';
+  static const String unreadablePagesText =
+      'Could not read those images. You can type the values in.';
+  static const String addPageLabel = 'Add another page';
+  static const String galleryLabel = 'Choose screenshots';
+
+  /// What the reading step says while [done] of [total] pages are read.
+  static String readingPages(int done, int total) => total <= 1
+      ? readingText
+      : 'Reading page ${math.min(done + 1, total)} of $total...';
+
+  /// The note after a read where only some pages could be read.
+  static String somePagesUnread(int failed, int total) =>
+      '$failed of $total pages could not be read. You can type those values in.';
   static const String notANumber = 'Enter a number.';
   static const String needOneValue = 'Add at least one value.';
   static const String checkThisOne = 'Check this one';
@@ -79,7 +97,12 @@ class _LabEntryPageState extends State<LabEntryPage> {
 
   late _Stage _stage;
   Map<String, LabCandidate> _candidates = const {};
-  Uint8List? _image;
+
+  /// The pages read so far, and what each one gave, in the order picked.
+  final List<Uint8List> _pages = [];
+  final List<List<LabCandidate>> _pageCandidates = [];
+  int _readingDone = 0;
+  int _readingTotal = 0;
   late DateTime _collectedOn;
   String _provider = 'manual';
   bool _saving = false;
@@ -125,49 +148,106 @@ class _LabEntryPageState extends State<LabEntryPage> {
   static String _editable(double value) =>
       value == value.roundToDouble() ? '${value.round()}' : '$value';
 
-  Future<void> _pick(ImageSource source) async {
-    XFile? file;
-    try {
-      file = await ImagePicker().pickImage(
-        source: source,
-        maxWidth: 2000,
-        imageQuality: 85,
-      );
-    } catch (_) {
-      file = null;
-    }
-    if (file == null || !mounted) return;
+  /// Reads the picked pages. With [append] they join the pages already read
+  /// and only fill fields the person has not typed into; without it they
+  /// start the panel over.
+  Future<void> _pick(LabPageSource source, {bool append = false}) async {
+    final pages = await widget.picker.pick(source);
+    if (pages.isEmpty || !mounted) return;
     final labs = context.read<LabsService>();
     final messenger = ScaffoldMessenger.of(context);
-    setState(() => _stage = _Stage.reading);
+    setState(() {
+      _stage = _Stage.reading;
+      _readingDone = 0;
+      _readingTotal = pages.length;
+    });
 
-    Map<String, LabCandidate> candidates = const {};
-    Uint8List? bytes;
-    var failed = false;
-    try {
-      bytes = await file.readAsBytes();
-      final lines = await _scanner.linesFromImage(bytes);
-      final parsed = await labs.parse(lines.join('\n'));
-      candidates = parsed.bestByMetric();
-    } catch (_) {
-      failed = true;
+    // One parse per page: the server reads at most 20,000 characters at a
+    // time, and a value is still found when its page is the only one read.
+    final read = <List<LabCandidate>>[];
+    var failed = 0;
+    for (final page in pages) {
+      try {
+        final lines = await _scanner.linesFromImage(page);
+        final parsed = await labs.parse(lines.join('\n'));
+        read.add(parsed.candidates);
+      } catch (_) {
+        failed++;
+        read.add(const []);
+      }
+      if (!mounted) return;
+      setState(() => _readingDone++);
     }
     if (!mounted) return;
     setState(() {
-      _image = bytes;
-      _provider = 'rythm';
-      _candidates = candidates;
-      for (final c in _controllers.values) {
-        c.dispose();
+      if (!append) {
+        _pages.clear();
+        _pageCandidates.clear();
+        for (final c in _controllers.values) {
+          c.dispose();
+        }
+        _controllers.clear();
+        _skipped.clear();
+        _edited.clear();
+        _provider = 'rythm';
       }
-      _controllers.clear();
-      _skipped.clear();
-      _edited.clear();
+      final before = _candidates;
+      _pages.addAll(pages);
+      _pageCandidates.addAll(read);
+      // On a tie the earlier page wins.
+      _candidates = ParseResult(
+        candidates: [for (final page in _pageCandidates) ...page],
+      ).bestByMetric();
+      for (final entry in _controllers.entries) {
+        final candidate = _candidates[entry.key];
+        if (candidate == null) continue;
+        final untouched =
+            entry.value.text.trim().isEmpty ||
+            (before.containsKey(entry.key) && !_edited.contains(entry.key));
+        if (untouched) entry.value.text = _editable(candidate.value);
+      }
       _stage = _Stage.sheet;
     });
-    if (failed) {
-      showMessage(messenger, LabEntryPage.unreadableText);
+    if (failed == pages.length) {
+      showMessage(
+        messenger,
+        pages.length == 1
+            ? LabEntryPage.unreadableText
+            : LabEntryPage.unreadablePagesText,
+      );
+    } else if (failed > 0) {
+      showMessage(
+        messenger,
+        LabEntryPage.somePagesUnread(failed, pages.length),
+      );
     }
+  }
+
+  /// Asks where the next page comes from, then reads it into this panel.
+  Future<void> _addPage() async {
+    final source = await showModalBottomSheet<LabPageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.of(context).pop(LabPageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text(LabEntryPage.galleryLabel),
+              onTap: () => Navigator.of(context).pop(LabPageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    await _pick(source, append: true);
   }
 
   Future<void> _pickDate() async {
@@ -225,11 +305,12 @@ class _LabEntryPageState extends State<LabEntryPage> {
     });
     final LabReport report;
     try {
+      final image = await widget.picker.combine(_pages);
       report = await service.createReport(
         provider: _provider,
         collectedOn: _collectedOn,
         results: results,
-        imageBase64: _image == null ? null : base64Encode(_image!),
+        imageBase64: image == null ? null : base64Encode(image),
       );
     } catch (e) {
       if (!mounted) return;
@@ -309,12 +390,15 @@ class _LabEntryPageState extends State<LabEntryPage> {
                     ),
                     child: switch (_stage) {
                       _Stage.choose => _ChooseStep(
-                        onCamera: () => _pick(ImageSource.camera),
-                        onGallery: () => _pick(ImageSource.gallery),
+                        onCamera: () => _pick(LabPageSource.camera),
+                        onGallery: () => _pick(LabPageSource.gallery),
                         onType: () => setState(() => _stage = _Stage.sheet),
                       ),
-                      _Stage.reading => const LoadingView(
-                        message: LabEntryPage.readingText,
+                      _Stage.reading => LoadingView(
+                        message: LabEntryPage.readingPages(
+                          _readingDone,
+                          _readingTotal,
+                        ),
                       ),
                       _Stage.sheet => _buildSheet(context, labs, rows),
                     },
@@ -376,6 +460,31 @@ class _LabEntryPageState extends State<LabEntryPage> {
             ],
             onChanged: (v) => setState(() => _provider = v ?? 'manual'),
           ),
+          if (_scanner.available) ...[
+            const SizedBox(height: Space.x3),
+            Row(
+              children: [
+                if (_pages.isNotEmpty)
+                  Expanded(
+                    child: Text(
+                      _pages.length == 1
+                          ? 'Read from 1 page'
+                          : 'Read from ${_pages.length} pages',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                TextButton.icon(
+                  onPressed: _saving ? null : _addPage,
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  label: const Text(LabEntryPage.addPageLabel),
+                ),
+              ],
+            ),
+          ],
           for (final group in LabGroup.values)
             ..._groupRows(context, rows, group),
         ],
@@ -561,7 +670,7 @@ class _ChooseStep extends StatelessWidget {
         Text('Add results', style: theme.textTheme.headlineMedium),
         const SizedBox(height: Space.x2),
         Text(
-          'Take a photo of your results, or pick a screenshot. The reading happens on this phone.',
+          'Take a photo of your results, or pick screenshots: every page goes into one panel. The reading happens on this phone.',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -578,7 +687,7 @@ class _ChooseStep extends StatelessWidget {
           style: FilledButton.styleFrom(padding: big),
           onPressed: onGallery,
           icon: const Icon(Icons.photo_library_outlined),
-          label: const Text('Choose a screenshot'),
+          label: const Text(LabEntryPage.galleryLabel),
         ),
         const SizedBox(height: Space.x4),
         Center(
