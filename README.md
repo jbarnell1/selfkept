@@ -215,7 +215,7 @@ run into a Docker volume. The full list is in [selfhost/.env.example](selfhost/.
 
 ## Project status and roadmap
 
-Pre-release, v0.1.13. It runs one household's data today, so expect rough edges.
+Pre-release, v0.1.14. It runs one household's data today, so expect rough edges.
 
 - **Works:** the server, the web app, and the Android app on a real phone (a Pixel with Health
   Connect).
