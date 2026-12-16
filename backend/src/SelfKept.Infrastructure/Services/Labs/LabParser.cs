@@ -17,23 +17,41 @@ namespace SelfKept.Infrastructure.Services.Labs;
 ///    preferred over one later in the line, the longest alias preferred over a shorter one.
 /// 3. The value is the first number after the alias; the next token is the unit when the
 ///    catalogue or a convertible unit accepts it; a flag token (L, H, Low, High, arrows) is kept.
-/// 4. Confidence 1.0 with alias, value and unit; 0.7 without a unit; 0.4 when the value sits on
-///    the next line (a unit-only line after that is picked up too).
+/// 4. Confidence 1.0 with alias, value and unit; 0.7 without a unit. A name on a line of its own
+///    starts a card: the value is looked for in the few lines below it, past a description, up to
+///    the next card. That gives 0.8 with an accepted unit and 0.4 without one.
 /// 5. Ratios are derived by the report service from the confirmed components, not here.
 /// </summary>
 public sealed class LabParser
 {
   public const double ConfidenceFull = 1.0;
   public const double ConfidenceNoUnit = 0.7;
+  public const double ConfidenceCard = 0.8;
   public const double ConfidenceNextLine = 0.4;
+
+  /// <summary>How many lines below a name its value may sit: a description, plus whatever floats over the screen.</summary>
+  public const int CardLines = 6;
 
   private static readonly Regex Spaces = new(@"[ \t ]+", RegexOptions.Compiled);
   private static readonly Regex Thousands = new(@"(?<=\d),(?=\d{3}(?!\d))", RegexOptions.Compiled);
   private static readonly Regex DecimalComma = new(@"(?<=\d),(?=\d)", RegexOptions.Compiled);
   private static readonly Regex Word = new(@"[A-Za-z0-9]+", RegexOptions.Compiled);
-  // A number not glued to a letter before it (T3) and not a hyphenated label after it (25-OH).
-  private static readonly Regex Number = new(@"(?<![A-Za-z0-9.])(?<prefix>[<>]\s?)?(?<num>[-+]?\d+(?:\.\d+)?)(?![0-9.]|-[A-Za-z])", RegexOptions.Compiled);
+  // A number not glued to a letter before it (T3), not a hyphenated label after it (25-OH) and not a clock time (1:08).
+  private static readonly Regex Number = new(@"(?<![A-Za-z0-9.]|\d:)(?<prefix>[<>]\s?)?(?<num>[-+]?\d+(?:\.\d+)?)(?![0-9.]|-[A-Za-z]|:\d)", RegexOptions.Compiled);
   private static readonly Regex Token = new(@"\S+", RegexOptions.Compiled);
+  // OCR reads a leading zero as the letter O ("O.973"), a leading "<" as K ("K0.5 mg/L") and the
+  // capital I of IU as a small L ("ulU/mL").
+  private static readonly Regex LetterZero = new(@"(?<![A-Za-z0-9])[Oo](?=\.\d)", RegexOptions.Compiled);
+  private static readonly Regex LetterLessThan = new(@"^[Kk](?=\d+(?:\.\d+)?\s?[A-Za-z]+/)", RegexOptions.Compiled);
+  // The change since last time, printed beside the value: "1%" in "1% 5.12 g/dL".
+  private static readonly Regex Change = new(@"(?<![A-Za-z0-9.\-])\d+(?:\.\d+)?\s?%", RegexOptions.Compiled);
+  private static readonly Regex ChangeThenPercent = new(@"^\D*\d+\s?%\s+(?=\d+\.\d+\s?%)", RegexOptions.Compiled);
+  private static readonly Regex BareNumberLine = new(@"^[<>]?\s?\d+(?:\.\d+)?(?:\s\S{1,7})?$", RegexOptions.Compiled);
+  private static readonly Regex RatioLine = new(@"^\W*\d+(?:\.\d+)?\s?(?:pct|ratio)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+  private static readonly Regex UnitLike = new(@"\d\s?[A-Za-z]+/[A-Za-z0-9]", RegexOptions.Compiled);
+  private static readonly Regex Qualifier = new(@"\([^)]*\)|,.*$|\d{1,2}:\d{2}", RegexOptions.Compiled);
+  // What a results screen prints above a name: the verdict, or the link to read more.
+  private static readonly Regex CardTop = new(@"^\W*(?:optimal|average|normal|borderline|high|low|in range|out of range|learn\b.*)\W*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
   private static readonly Regex UnitOnlyLine = new(@"^[A-Za-zµμ%][A-Za-zµμ0-9%/.²]*$", RegexOptions.Compiled);
 
   private static readonly Dictionary<string, string> FlagWords = new(StringComparer.OrdinalIgnoreCase)
@@ -41,6 +59,12 @@ public sealed class LabParser
     ["h"] = LabFlags.High, ["hi"] = LabFlags.High, ["high"] = LabFlags.High, ["↑"] = LabFlags.High, ["above"] = LabFlags.High, ["(h)"] = LabFlags.High, ["*h"] = LabFlags.High, ["h*"] = LabFlags.High,
     ["l"] = LabFlags.Low, ["lo"] = LabFlags.Low, ["low"] = LabFlags.Low, ["↓"] = LabFlags.Low, ["below"] = LabFlags.Low, ["(l)"] = LabFlags.Low, ["*l"] = LabFlags.Low, ["l*"] = LabFlags.Low,
     ["n"] = LabFlags.Normal, ["normal"] = LabFlags.Normal, ["ok"] = LabFlags.Normal, ["optimal"] = LabFlags.Normal, ["(n)"] = LabFlags.Normal,
+  };
+
+  /// <summary>Words that may stand beside a marker's name without making the line a description.</summary>
+  private static readonly HashSet<string> NameWords = new(StringComparer.Ordinal)
+  {
+    "serum", "plasma", "blood", "level", "levels", "result", "results", "value", "ratio", "calculated", "calc", "direct",
   };
 
   private readonly IMetricCatalogue _catalogue;
@@ -51,7 +75,7 @@ public sealed class LabParser
     _catalogue = catalogue;
     _aliases = aliases
       .Where(a => catalogue.Find(a.MetricKey) != null)
-      .Select(a => new AliasEntry(a.MetricKey, a.Alias, Word.Matches(a.Alias).Select(m => m.Value.ToLowerInvariant()).ToArray()))
+      .Select(a => new AliasEntry(a.MetricKey, a.Alias, Tokens(a.Alias)))
       .Where(a => a.Tokens.Length > 0)
       .ToList();
   }
@@ -75,7 +99,7 @@ public sealed class LabParser
       if (seenKeys.Contains(metric.Key)) continue;
 
       var remainder = lines[i][match.Value.End..];
-      var read = ReadValue(metric, remainder);
+      var read = ReadValue(metric, WithoutChange(metric, remainder));
       if (read != null)
       {
         consumed[i] = true;
@@ -86,27 +110,14 @@ public sealed class LabParser
         continue;
       }
 
-      // Alias on its own line: the value is on the next non-empty line, a unit maybe on the one after.
-      var next = NextLine(lines, consumed, i);
-      if (next < 0) continue;
-      var nextRead = ReadValue(metric, lines[next]);
-      if (nextRead == null) continue;
-      var raw = lines[i] + " | " + lines[next];
-      consumed[i] = true;
-      consumed[next] = true;
-      var unit = nextRead.Unit ?? ImpliedUnit(metric);
-      if (unit == null)
-      {
-        var after = NextLine(lines, consumed, next);
-        if (after >= 0 && UnitOnlyLine.IsMatch(lines[after]) && UnitConversion.Accepts(metric, lines[after]))
-        {
-          unit = lines[after];
-          consumed[after] = true;
-          raw += " | " + lines[after];
-        }
-      }
+      // A name with no value beside it. "Cholesterol Mass" under "LDL Cholesterol" is a description
+      // that only contains a name, so the line must be the name itself.
+      if (!IsName(lines[i], match.Value)) continue;
+      var card = ReadCard(metric, lines, consumed, i);
+      if (card == null) continue;
+      for (var j = i; j <= card.LastLine; j++) consumed[j] = true;
       seenKeys.Add(metric.Key);
-      candidates.Add(new LabCandidateDto(metric.Key, metric.DisplayName, nextRead.Value, unit, nextRead.Flag, raw, ConfidenceNextLine, i));
+      candidates.Add(new LabCandidateDto(metric.Key, metric.DisplayName, card.Read.Value, card.Read.Unit, card.Read.Flag, card.RawText, card.Confidence, i));
     }
 
     var unmatched = new List<string>();
@@ -124,14 +135,96 @@ public sealed class LabParser
     s = Spaces.Replace(s, " ").Trim();
     s = Thousands.Replace(s, string.Empty);
     s = DecimalComma.Replace(s, ".");
+    s = LetterZero.Replace(s, "0");
+    s = LetterLessThan.Replace(s, "<");
+    s = s.Replace("lU/", "IU/");
     return s;
   }
+
+  /// <summary>
+  /// The value of a card: the first line below the name that carries a unit the marker accepts,
+  /// else a plain number on the very next line, else a number with a unit that could not be read.
+  /// Looks no further than the next card.
+  /// </summary>
+  private CardRead? ReadCard(Metric metric, string[] lines, bool[] consumed, int name)
+  {
+    var below = CardBelow(lines, consumed, name);
+    foreach (var j in below)
+    {
+      var text = WithoutChange(metric, lines[j]);
+      var read = ReadValue(metric, text);
+      if (read == null) continue;
+      if (read.Unit != null) return new CardRead(read, j, ConfidenceCard, lines[name] + " | " + lines[j]);
+      if (metric.Unit == "ratio" && RatioLine.IsMatch(text)) return new CardRead(read with { Unit = metric.Unit }, j, ConfidenceCard, lines[name] + " | " + lines[j]);
+    }
+
+    if (below.Count == 0) return null;
+    var first = WithoutChange(metric, lines[below[0]]);
+    if (BareNumberLine.IsMatch(first) && ReadValue(metric, first) is { } bare)
+    {
+      var raw = lines[name] + " | " + lines[below[0]];
+      // The unit may be on a line of its own after the value.
+      if (ImpliedUnit(metric) == null && below.Count > 1 && UnitOnlyLine.IsMatch(lines[below[1]]) && UnitConversion.Accepts(metric, lines[below[1]]))
+      {
+        return new CardRead(bare with { Unit = lines[below[1]] }, below[1], ConfidenceNextLine, raw + " | " + lines[below[1]]);
+      }
+      return new CardRead(bare with { Unit = ImpliedUnit(metric) }, below[0], ConfidenceNextLine, raw);
+    }
+    foreach (var j in below)
+    {
+      var text = WithoutChange(metric, lines[j]);
+      if (UnitLike.IsMatch(text) && ReadValue(metric, text) is { } read) return new CardRead(read, j, ConfidenceNextLine, lines[name] + " | " + lines[j]);
+    }
+    return null;
+  }
+
+  /// <summary>The lines that can hold the value of the name on line <paramref name="name"/>.</summary>
+  private List<int> CardBelow(string[] lines, bool[] consumed, int name)
+  {
+    // When this screen prints a verdict above each name, the next verdict is the next card, even
+    // when that card's own name is not one we know.
+    var hasTop = false;
+    for (int j = name - 1, seen = 0; j >= 0 && seen < 3; j--)
+    {
+      if (lines[j].Length == 0) continue;
+      seen++;
+      if (CardTop.IsMatch(lines[j])) { hasTop = true; break; }
+      if (lines[j].Any(char.IsDigit)) break;
+    }
+
+    var below = new List<int>();
+    for (var j = name + 1; j < lines.Length && below.Count < CardLines; j++)
+    {
+      if (lines[j].Length == 0) continue;
+      if (consumed[j] || (hasTop && CardTop.IsMatch(lines[j]))) break;
+      if (MatchAlias(lines[j]) is { } next && (IsName(lines[j], next) || ReadValue(_catalogue.Find(next.Entry.MetricKey)!, lines[j][next.End..]) != null)) break;
+      below.Add(j);
+    }
+    return below;
+  }
+
+  /// <summary>True when the line is the marker's name and nothing else that matters.</summary>
+  private static bool IsName(string line, (AliasEntry Entry, int End) match)
+  {
+    if (Tokens(line).SequenceEqual(match.Entry.Tokens)) return true;
+    var left = Tokens(Qualifier.Replace(line, " ")).ToList();
+    foreach (var token in match.Entry.Tokens) left.Remove(token);
+    return left.All(NameWords.Contains);
+  }
+
+  /// <summary>The line without the change since last time, so "1% 5.12 g/dL" reads as 5.12.</summary>
+  private static string WithoutChange(Metric metric, string line) =>
+    (metric.Unit == "%" ? ChangeThenPercent : Change).Replace(line, " ").Trim();
+
+  /// <summary>Lowercase words, with the one spelling of triglycerides the alias table does not carry.</summary>
+  private static string[] Tokens(string text) =>
+    Word.Matches(text).Select(m => m.Value.ToLowerInvariant()).Select(w => w == "tgl" ? "tg" : w).ToArray();
 
   private (AliasEntry Entry, int End)? MatchAlias(string line)
   {
     var words = Word.Matches(line);
     if (words.Count == 0) return null;
-    var tokens = words.Select(w => w.Value.ToLowerInvariant()).ToArray();
+    var tokens = Tokens(line);
 
     (AliasEntry Entry, int Start, int End)? best = null;
     foreach (var alias in _aliases)
@@ -192,17 +285,9 @@ public sealed class LabParser
   /// <summary>A ratio has no printed unit; the catalogue's "ratio" is implied.</summary>
   private static string? ImpliedUnit(Metric metric) => metric.Unit == "ratio" ? metric.Unit : null;
 
-  private static int NextLine(string[] lines, bool[] consumed, int from)
-  {
-    for (var j = from + 1; j < lines.Length; j++)
-    {
-      if (lines[j].Length == 0) continue;
-      return consumed[j] ? -1 : j;
-    }
-    return -1;
-  }
-
   private sealed record AliasEntry(string MetricKey, string Alias, string[] Tokens);
 
   private sealed record ReadResult(double Value, string? Unit, string? Flag);
+
+  private sealed record CardRead(ReadResult Read, int LastLine, double Confidence, string RawText);
 }

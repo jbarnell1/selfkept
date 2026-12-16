@@ -43,7 +43,10 @@ OCR runs on the phone with `google_mlkit_text_recognition` (on-device model, no 
 1. Normalise each line (collapse spaces, unify decimal separators, strip thousands separators).
 2. Match a marker by alias with case-insensitive prefix and token matching; prefer the longest alias.
 3. Find the value as the first number after the alias; accept the next token as unit when it matches the catalogue unit or a convertible one; capture a flag token (L, H, Low, High, arrow glyphs) if present.
-4. Confidence: 1.0 when alias, value and unit all match; 0.7 without unit; 0.4 when the value sits on the next line.
+4. Confidence: 1.0 when alias, value and unit all match; 0.7 without unit. A name on a line of its own starts a card, as on the Rythm results screen ("LDL Cholesterol", "Cholesterol Mass", "122.5 mg/dL 6%"): the value is looked for in the six lines below, up to the next card. 0.8 with an accepted unit, 0.4 without one.
+   - A line that only contains a marker's name ("Cholesterol Mass", "Active Testosterone") is a description and never takes a value from a later line. When the name itself has scrolled off the screen, nothing is read from that card.
+   - The change since last time ("1% 5.12 g/dL") and a clock time are not values.
+   - Misreadings of the phone's text reader that are folded back: "O.973", "K0.5 mg/L" for "<0.5 mg/L", "ulU/mL", and "TGL" for triglycerides.
 5. Ratios (LDL-C/ApoB, TC/HDL, TG/HDL) are computed server-side from the confirmed components when not read, and marked `derived`.
 
 Unit conversion reuses `UnitConversion` from Package 2, extended for lab units (mmol/L to mg/dL for cholesterol, nmol/L to ng/dL for testosterone, pmol/L to pg/mL for free T3 and estradiol).
