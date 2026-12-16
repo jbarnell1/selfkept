@@ -1,6 +1,6 @@
 # Roadmap and handoff
 
-Status: v0.1.12 makes WikiMed replies use the article, puts the source in the reply text for every app version, and keeps the article for a "yes please" follow-up. v0.1.11 added WikiMed, the offline medical encyclopedia, to the assistant, insight cards
+Status: v0.1.13 reads a lab panel from several screenshots, and the assistant connects weight loss to a rising LDL. v0.1.12 makes WikiMed replies use the article, puts the source in the reply text for every app version, and keeps the article for a "yes please" follow-up. v0.1.11 added WikiMed, the offline medical encyclopedia, to the assistant, insight cards
 and the morning brief (see "WikiMed"). v0.1.10 added photos read by the home model (see "Photos").
 With v0.1.8, v0.1.9 lets the home model be a thinking model on
 another machine of yours, behind a gateway (see "Home model settings"). v0.1.7 added the opt-in cloud lookup, a one-time ask for
