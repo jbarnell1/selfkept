@@ -100,6 +100,7 @@ Earlier replies go back to the model without it, so the model never sees an addr
 | `calculated_ldl_unreliable` | Low-density lipoprotein |
 | `ferritin_inflammation`, `high_ferritin_context` | Ferritin |
 | `thyroid_cholesterol` | Thyroid-stimulating hormone |
+| `weight_loss_cholesterol` | Low-density lipoprotein |
 | `free_testosterone_shbg` | Sex hormone-binding globulin |
 | `creatinine_muscle` | Glomerular filtration rate |
 | `hematocrit_testosterone` | Hematocrit |

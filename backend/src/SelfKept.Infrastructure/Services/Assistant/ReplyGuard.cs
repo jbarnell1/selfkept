@@ -13,7 +13,9 @@ namespace SelfKept.Infrastructure.Services.Assistant;
 /// </summary>
 public sealed partial class ReplyGuard : IReplyGuard
 {
-  public const int MaxReplyLength = 1200;
+  /// <summary>A backstop for a runaway reply, not a style limit: every sentence has already passed
+  /// the content rules by the time this is checked, and the prompt asks for a length that fits the question.</summary>
+  public const int MaxReplyLength = 3000;
   public const int MaxLineLength = 240;
 
   public const string EmergencyReply =
@@ -145,13 +147,17 @@ public sealed partial class ReplyGuard : IReplyGuard
     return null;
   }
 
-  /// <summary>Plain hyphens and commas only: an em or en dash from the model is rewritten, not refused.</summary>
+  /// <summary>
+  /// Plain hyphens and commas only: an em or en dash from the model is rewritten, not refused.
+  /// Bold markers are dropped too, because the chat shows plain text and would print them.
+  /// </summary>
   public static string Sanitise(string? text)
   {
     if (string.IsNullOrWhiteSpace(text)) return string.Empty;
     var t = Normalise(text);
     t = SpacedDash().Replace(t, ", ");
     t = t.Replace('\u2013', '-').Replace("\u2014", ", ");
+    t = t.Replace("**", string.Empty).Replace("__", string.Empty);
     return MultiSpace().Replace(t, " ").Trim();
   }
 

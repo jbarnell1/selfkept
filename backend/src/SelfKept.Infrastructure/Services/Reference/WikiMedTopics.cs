@@ -41,6 +41,7 @@ public static class WikiMedTopics
     [InsightKinds.FerritinInflammation] = "Ferritin",
     [InsightKinds.HighFerritinContext] = "Ferritin",
     [InsightKinds.ThyroidCholesterol] = "Thyroid-stimulating hormone",
+    [InsightKinds.WeightLossCholesterol] = "Low-density lipoprotein",
     [InsightKinds.FreeTestosteroneShbg] = "Sex hormone-binding globulin",
     [InsightKinds.CreatinineMuscle] = "Glomerular filtration rate",
     [InsightKinds.HematocritTestosterone] = "Hematocrit",

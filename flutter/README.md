@@ -256,10 +256,13 @@ A monthly panel is added by photo, by screenshot or by typing. Nothing is
 stored until the person has checked every value.
 
 - **Scan flow** (`lib/pages/lab_entry_page.dart`, route `/labs/add`): on a
-  phone, "Take a photo" or "Choose a screenshot" (`image_picker`), then the
-  text is read on the device, the lines are sent to `POST /api/labs/parse`
-  (the matching rules live on the server), and the review sheet opens
-  prefilled. The sheet has a collected-on date, a provider, and one row per
+  phone, "Take a photo" or "Choose screenshots" (`image_picker`, up to ten
+  pages at once), then the text of each page is read on the device, each
+  page's lines are sent to `POST /api/labs/parse` (the matching rules live on
+  the server), and the review sheet opens prefilled with the best value per
+  marker across the pages. "Add another page" on the sheet reads more pages
+  into the same panel without touching values already typed. The pages are
+  stored as one image, stacked top to bottom (`lib/services/lab_pages.dart`). The sheet has a collected-on date, a provider, and one row per
   marker that applies to the person (ratios are computed by the server and
   are not rows). Rows the parser was unsure about (confidence under 0.7) get
   an amber border and "Check this one". "Keep these results" posts the report
