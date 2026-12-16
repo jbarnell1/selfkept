@@ -56,7 +56,7 @@ RUN flutter build web --release --no-web-resources-cdn --base-href=/ \
 # Stage 2: backend build (once, on the build machine; the output is portable)
 # =============================================================================
 # dotnet/sdk:10.0, pinned by digest
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:de4fe90a98845d75910b9769662465c84de1a934665c431279d1382b2bddc02b AS backend-build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:8e275ae10c1e25bad09a33afd15ae38a96fb8c7b7183b3a158a35d58e4dd46da AS backend-build
 ARG APP_VERSION=dev
 WORKDIR /src
 COPY backend/ ./backend/
@@ -71,7 +71,7 @@ RUN rm -f /app/publish/appsettings.Development.json /app/publish/appsettings.Loc
 # Stage 3: runtime (the only per-architecture stage)
 # =============================================================================
 # dotnet/aspnet:10.0 (multi-arch index digest: amd64, arm64)
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:de0ee358cdd672f7017a003bed21e9ac9ed48a27c922a59b18175b6e82fa7fee AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:70aed2775011f119f2f2cca25a498b252db7bd67e6a683fd2b76ac729c21e784 AS final
 WORKDIR /app
 
 # postgresql-client provides pg_dump for the backup taken before a database upgrade.

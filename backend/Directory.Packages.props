@@ -33,6 +33,8 @@
     <!-- Security -->
     <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.22.0" />
     <PackageVersion Include="Microsoft.IdentityModel.Tokens" Version="8.22.0" />
+    <!-- Pulled in at 10.0.2 by Microsoft.IdentityModel.Tokens; raised for CVE-2026-128145. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="BCrypt.Net-Next" Version="4.2.0" />
     <!-- Testing -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
